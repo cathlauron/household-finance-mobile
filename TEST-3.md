@@ -529,7 +529,16 @@ Lending, eye, fade and the older items:
 24. Calendar › + on a day › change the date in the form › Add: the Calendar goes to the new date and its row glows.
 25. Live weather on, then switch the phone's location off and come back to the app: Live weather is Off. Turning it on says to turn the location on.
 
-## 37. Shared household stays up to date (2026-12-03). Needs both phones.
+## 37. Connect to Claude, crash reports (2026-11-28). Needs your phone after setup.
+Setup first: `claude-connector/README.md` (Firebase rules, Cloudflare, Claude connector).
+1. Settings › Backup & Data › Connect to Claude. It asks "Share totals with Claude?". Cancel:
+   it stays off. Turn it on again and tap Share.
+2. Wait 10 seconds. In Claude, ask "What's my Left to Spend?" It matches Home.
+3. Ask Claude to "add ₱150 jeep from Wallet". Close the app and open it again: the jeep is in
+   Transactions with "To review", and Wallet is ₱150 lower.
+4. Turn Connect to Claude off: it asks first. Ask Claude again: it says there's no summary.
+
+## 38. Shared household stays up to date (2026-12-03). Needs both phones.
 1. On your phone, turn on airplane mode, open the app (it opens from the phone's copy), then turn airplane mode off. Within about a minute (or straight away when you leave the app and come back), your partner's newest entries appear.
 2. Your partner adds a transaction while your app is in the background. Bring your app back to the front: it shows up within a few seconds, without closing the app.
 3. Add something on your phone after step 1: it appears on your partner's phone.
