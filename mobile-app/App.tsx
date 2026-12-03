@@ -1151,6 +1151,8 @@ function AppContent() {
         }}
         onSignedIn={async (username, key, initialModel, profile, householdKey, credentials) => {
           const viaQuickUnlock = autoSignIn !== null;
+          // Signed in properly now: an older quiet sign-in has nothing left to do.
+          quietSignInRef.current?.stop();
           // Don't cut the opening animation short.
           if (silent) await introDoneRef.current;
           setSilentSignIn(false);
