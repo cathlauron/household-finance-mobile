@@ -1000,6 +1000,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
       return null; // not finished yet, offline, or the code has expired
     }
   }
+  // H-96 (Cath's yes, 2026-12-03): coming back to the front reads the household again, so the
+  // other phone's newest changes show even if the live link missed them while the app was put
+  // away (the phone can pause it). Not while this phone is still saving or hasn't signed in
+  // yet: that save merges the other phone's changes itself, and goOnline reads it once signed in.
+  const frontRefreshRef = useRef<() => void>(() => {});
+  frontRefreshRef.current = () => {
+    if (!usernameRef.current || !householdIdRef.current || !householdKeyRef.current) return;
+    if (awaitingOnlineRef.current || guestRef.current || savesBusy()) return;
+    refreshModel().catch(() => {});
+  };
   const resumeLinkCheckRef = useRef<() => void>(() => {});
   resumeLinkCheckRef.current = () => {
     const username = usernameRef.current;
@@ -1020,6 +1030,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (st === 'active') {
         recheckNetwork();
         resumeLinkCheckRef.current();
+        frontRefreshRef.current();
       }
     });
     const timer = setInterval(() => {
