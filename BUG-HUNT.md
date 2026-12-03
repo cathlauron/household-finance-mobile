@@ -389,3 +389,47 @@ Area: everything new since 3.8.0 (fx.ts, borrowed.ts, backDated.ts, accountTrail
 - H-67, H-68, H-84 (forms and pages slow to open on the slowed test browser): closed into H-76, the one lag item. The form-opening fixes (B-117, 3.9.0) were aimed at exactly these; the next step is her phone's answer on whether forms still lag, then a timing readout in a test build if they do.
 - Bug hunt of this batch (minimum payment, check-in, calendar widgets, fade, lending): no new bugs found by reading. Known limits told to Cath: a partner's entry only quiets your check-in once it reaches your phone (the app syncs when open); the widgets need the installed build.
 - Smoothness: the direction switch uses the shared fade; the check-in rows open with the shared row motion; nothing else new moves. npm run test:motion passes.
+
+## 2026-11-28: Claude connector batch sweep
+- H-95 (screen checks, certain, annoying for us not Cath): on a clean v3 (3.10.0) the screen
+  checks already fail 2 to 5 of 398 tests, a different few each run: AccountFirst (always:
+  `txn-kind-salary` not found), MoneyBatch, UndoWording, RefundDirection, OldDataScreens
+  (`Animated.timing` undefined after a check has ended). Same on v3 without this batch's
+  changes, so not caused by it. Likely today's date (end of November) and timers left running
+  between checks. Not fixed yet; the next batch should fix them so `check:all` gates again.
+- Sweep of this batch: data (the summary uses the same functions as Home, Accounts and
+  Budgeting, checked in claudeLink.test.mjs), rules (Settings row asks before sharing and before
+  turning off), smoothness (one Settings row built from the existing row and switch, no new
+  motion), security (summary has totals only, a leak check; every Firestore call has
+  withTimeout; Firestore rules: only the account itself reads its summary, no app can add to
+  the queue; rules checks 25 of 25).
+
+## 2026-12-03: linked household sync (Cath: "my version of the app does not seem to have the most updated data")
+- H-96 (likely, breaks syncing, App.tsx 343-417 + DataContext.tsx 580-593, 1262, 1505): a remembered
+  account in a linked household opens from the phone's own copy (offlineStart). The live link to the
+  household (listener, refresh, sending waiting changes) only starts in goOnline(), after a quiet
+  Firebase sign-in in reconcileOfflineUnlockWithServer. If that sign-in (or the revoked-device check)
+  fails once while the phone counts as online, nothing tries again until the connection goes off and
+  on: the whole session shows the old copy, never sees the partner's changes, and this phone's own
+  changes stay on the phone (no offline banner, since the phone is online). Check on a phone: Log out
+  (then Cancel) says "Some of your changes haven't reached the household yet". Fix needs Cath's yes
+  (syncing): try the sign-in again on coming back to the app and every so often until it works.
+- H-97 (certain in code, only matters above 100% "Space used", DataContext.tsx 1270-1276,
+  householdPartsSync.ts saveWhenTooBig, pushHouseholdOnce line 815): once the household is too big
+  for one copy (layout 2, parts), a save writes this phone's whole household into the parts with no
+  merge with the other phone's newer changes. A phone that is behind overwrites the partner's latest
+  entries in the parts it touches. Fix needs Cath's yes (syncing).
+
+## 2026-12-03: H-95 fixed (screen checks failing on their own)
+- H-95 cause: 3.10 made Money out / Money in / Borrowed fade the transaction form
+  (FormSwapFade 'direction'). The switch takes effect at the bottom of the fade, 160 ms later,
+  but MoneyBatch, AccountFirst and RefundDirection tapped it and then saved or looked at once,
+  so they failed whenever the fade hadn't finished; the fade's leftover timer then broke other
+  checks running alongside (UndoWording, OldDataScreens: "Animated.timing" undefined). Fix: those
+  three run as a phone with Remove animations on (the switch happens at once), as CountingText
+  and SmoothSwaps already do; the fade itself stays checked by SmoothSwaps. No check removed or
+  loosened. Proof: MoneyBatch failed 3 of 3 runs before, passes 4 of 4 after; the whole screen
+  suite passed 5 runs in a row (401 of 401) and npm run check:all passes again.
+- H-98 (possible, cosmetic-to-annoying, TransactionsScreen + FormSwapFade.tsx): on a phone, tapping
+  Money out / Money in / Borrowed and then Save within 160 ms saves the side it was on before.
+  Very hard to do by hand; not changed.

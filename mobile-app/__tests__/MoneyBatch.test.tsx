@@ -8,6 +8,12 @@ import { defaultModel } from '../src/defaultModel';
 let mockModel: any;
 const mockSaved: any[] = [];
 const mockProxy = () => new Proxy({}, { get: (_t, k) => (k === '__esModule' ? true : () => ({})) });
+// H-95 (2026-12-03): Money out / Money in / Borrowed now fade the form (FormSwapFade 'direction',
+// 3.10), and the switch only takes effect at the bottom of the fade, 160 ms later. This check is
+// about what the form saves, not the fade (SmoothSwaps.test.tsx checks that), so it runs as on a
+// phone with Remove animations on, where the switch happens at once. Before, a tap followed at
+// once by Save or a look at the new fields failed some runs and not others.
+jest.mock('../src/reduceMotion', () => ({ useReduceMotion: () => true, reduceMotionNow: () => true }));
 jest.mock('firebase/firestore', () => mockProxy());
 jest.mock('firebase/auth', () => mockProxy());
 jest.mock('firebase/app', () => mockProxy());
