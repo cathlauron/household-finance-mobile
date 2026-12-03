@@ -403,3 +403,19 @@ Area: everything new since 3.8.0 (fx.ts, borrowed.ts, backDated.ts, accountTrail
   motion), security (summary has totals only, a leak check; every Firestore call has
   withTimeout; Firestore rules: only the account itself reads its summary, no app can add to
   the queue; rules checks 25 of 25).
+
+## 2026-12-03: linked household sync (Cath: "my version of the app does not seem to have the most updated data")
+- H-96 (likely, breaks syncing, App.tsx 343-417 + DataContext.tsx 580-593, 1262, 1505): a remembered
+  account in a linked household opens from the phone's own copy (offlineStart). The live link to the
+  household (listener, refresh, sending waiting changes) only starts in goOnline(), after a quiet
+  Firebase sign-in in reconcileOfflineUnlockWithServer. If that sign-in (or the revoked-device check)
+  fails once while the phone counts as online, nothing tries again until the connection goes off and
+  on: the whole session shows the old copy, never sees the partner's changes, and this phone's own
+  changes stay on the phone (no offline banner, since the phone is online). Check on a phone: Log out
+  (then Cancel) says "Some of your changes haven't reached the household yet". Fix needs Cath's yes
+  (syncing): try the sign-in again on coming back to the app and every so often until it works.
+- H-97 (certain in code, only matters above 100% "Space used", DataContext.tsx 1270-1276,
+  householdPartsSync.ts saveWhenTooBig, pushHouseholdOnce line 815): once the household is too big
+  for one copy (layout 2, parts), a save writes this phone's whole household into the parts with no
+  merge with the other phone's newer changes. A phone that is behind overwrites the partner's latest
+  entries in the parts it touches. Fix needs Cath's yes (syncing).
