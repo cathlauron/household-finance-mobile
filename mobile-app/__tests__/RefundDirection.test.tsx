@@ -10,6 +10,12 @@ const mockSaveModel = jest.fn(async () => {});
 let mockModel: any;
 // The real data layer talks to Firebase; this check only needs the form, so it gets a
 // stand-in with a household and a save that is counted.
+// H-95 (2026-12-03): Money out / Money in / Borrowed now fade the form (FormSwapFade 'direction',
+// 3.10), and the switch only takes effect at the bottom of the fade, 160 ms later. This check is
+// about what the form saves, not the fade (SmoothSwaps.test.tsx checks that), so it runs as on a
+// phone with Remove animations on, where the switch happens at once. Before, a tap followed at
+// once by Save or a look at the new fields failed some runs and not others.
+jest.mock('../src/reduceMotion', () => ({ useReduceMotion: () => true, reduceMotionNow: () => true }));
 jest.mock('../src/DataContext', () => ({
   // Pages beside the one showing stay quiet in the app; here they just draw.
   QuietWhenHidden: ({ children }: any) => children,

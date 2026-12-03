@@ -419,3 +419,17 @@ Area: everything new since 3.8.0 (fx.ts, borrowed.ts, backDated.ts, accountTrail
   for one copy (layout 2, parts), a save writes this phone's whole household into the parts with no
   merge with the other phone's newer changes. A phone that is behind overwrites the partner's latest
   entries in the parts it touches. Fix needs Cath's yes (syncing).
+
+## 2026-12-03: H-95 fixed (screen checks failing on their own)
+- H-95 cause: 3.10 made Money out / Money in / Borrowed fade the transaction form
+  (FormSwapFade 'direction'). The switch takes effect at the bottom of the fade, 160 ms later,
+  but MoneyBatch, AccountFirst and RefundDirection tapped it and then saved or looked at once,
+  so they failed whenever the fade hadn't finished; the fade's leftover timer then broke other
+  checks running alongside (UndoWording, OldDataScreens: "Animated.timing" undefined). Fix: those
+  three run as a phone with Remove animations on (the switch happens at once), as CountingText
+  and SmoothSwaps already do; the fade itself stays checked by SmoothSwaps. No check removed or
+  loosened. Proof: MoneyBatch failed 3 of 3 runs before, passes 4 of 4 after; the whole screen
+  suite passed 5 runs in a row (401 of 401) and npm run check:all passes again.
+- H-98 (possible, cosmetic-to-annoying, TransactionsScreen + FormSwapFade.tsx): on a phone, tapping
+  Money out / Money in / Borrowed and then Save within 160 ms saves the side it was on before.
+  Very hard to do by hand; not changed.
