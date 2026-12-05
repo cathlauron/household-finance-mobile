@@ -5,6 +5,7 @@ import { goToMain } from './src/navigation/goToMain';
 import { upsertRecentAccount, removeRecentAccount, loadRecentAccounts } from './src/recentAccounts';
 import type { RecentAccount } from './src/recentAccounts';
 import { isThisDeviceRevoked, getDeviceId } from './src/sessions';
+import { startQuietSignIn, QuietSignIn } from './src/quietSignIn';
 import { saveSession, loadSession, clearSession, saveSessionKey, loadSessionKey, clearSessionKey } from './src/staySignedIn';
 import React, { useEffect, useRef, useState } from 'react';
 import { SafeAreaView, ActivityIndicator, AppState, AppStateStatus, View, LogBox, StyleSheet, Linking } from 'react-native';
@@ -92,7 +93,8 @@ function AppContent() {
   const { loadModel, clearModel, waitForSaves, startGuest, guestRequest, model: currentModel, goOnline, isOnline } = useData();
   // Version 2.1 (open from the phone first): the account opened from the phone's copy and
   // still needs its quiet online sign-in (retried when the connection comes back).
-  const pendingReconcileRef = useRef<{ username: string; creds: { email: string; password: string } } | null>(null);
+  // H-96: the quiet sign-in after opening from the phone's copy keeps trying until it works.
+  const quietSignInRef = useRef<QuietSignIn | null>(null);
   // Version 3 (new start): answers from Welcome + the four questions, before any account.
   const [guestSetup, setGuestSetup] = useState<GuestSetup>(emptyGuestSetup());
   function updateGuestSetup(next: GuestSetup) {
@@ -340,17 +342,19 @@ function AppContent() {
   // happens; the person keeps using the app normally. If it succeeds and
   // this device turns out to have been revoked, the same wipe/kick-out as
   // the online quick-unlock path runs.
+  // H-96 (Cath's yes, 2026-12-03): a failed try throws, and quietSignIn.ts tries again (every
+  // minute, and whenever the app comes back to the front or the connection comes back). It
+  // used to be tried once, so one failed try left the household's live link off all session.
   async function reconcileOfflineUnlockWithServer(
     username: string,
     creds: { email: string; password: string }
-  ) {
-    try {
-      await signInWithFirebase(creds.email, creds.password);
-    } catch (e) {
-      return;
-    }
+  ): Promise<'linked' | 'stop'> {
+    // Signed out, or another account opened meanwhile: this account's tries end.
+    if (usernameRef.current !== username) return 'stop';
+    await signInWithFirebase(creds.email, creds.password);
+    if (usernameRef.current !== username) return 'stop';
     const user = getCurrentFirebaseUser();
-    if (!user) return;
+    if (!user) throw new Error('Not signed in yet.');
     const deviceId = await getDeviceId();
     const revoked = await isThisDeviceRevoked(user.uid, deviceId);
     if (revoked) {
@@ -363,12 +367,13 @@ function AppContent() {
       setDerivedKey(null);
       setRemoteRevokeNotice('You were signed out from another device.');
       setScreen('signIn');
-      return;
+      return 'stop';
     }
+    if (usernameRef.current !== username) return 'stop';
     registerAndListenDeviceSession(user.uid).catch(() => {});
-    pendingReconcileRef.current = null;
     // Signed in: now the household's live link can start (see DataContext.goOnline).
     goOnline();
+    return 'linked';
   }
 
   // Version 2.2: keeps the remembered account's unlocked key next to its saved
@@ -405,17 +410,23 @@ function AppContent() {
     setTimeout(() => {
       rescheduleBillNotifications(offline.model).catch(() => {});
     }, 0);
-    pendingReconcileRef.current = { username: creds.username, creds };
-    reconcileOfflineUnlockWithServer(creds.username, creds).catch(() => {});
+    // (usernameRef follows currentUsername only after the next draw; the tries need it now.)
+    usernameRef.current = creds.username;
+    quietSignInRef.current?.stop();
+    quietSignInRef.current = startQuietSignIn(() => reconcileOfflineUnlockWithServer(creds.username, creds));
   }
 
   // Opened offline: try the quiet sign-in again as soon as the connection is back.
   useEffect(() => {
-    const p = pendingReconcileRef.current;
-    if (isOnline && p && usernameRef.current === p.username) {
-      reconcileOfflineUnlockWithServer(p.username, p.creds).catch(() => {});
-    }
+    if (isOnline) quietSignInRef.current?.kick();
   }, [isOnline]);
+  // H-96: and whenever the app comes back to the front.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') quietSignInRef.current?.kick();
+    });
+    return () => sub.remove();
+  }, []);
 
   async function recordRecentAccount(
     username: string,
@@ -1143,6 +1154,8 @@ function AppContent() {
         }}
         onSignedIn={async (username, key, initialModel, profile, householdKey, credentials) => {
           const viaQuickUnlock = autoSignIn !== null;
+          // Signed in properly now: an older quiet sign-in has nothing left to do.
+          quietSignInRef.current?.stop();
           // Don't cut the opening animation short.
           if (silent) await introDoneRef.current;
           setSilentSignIn(false);

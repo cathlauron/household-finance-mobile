@@ -537,3 +537,9 @@ Setup first: `claude-connector/README.md` (Firebase rules, Cloudflare, Claude co
 3. Ask Claude to "add ₱150 jeep from Wallet". Close the app and open it again: the jeep is in
    Transactions with "To review", and Wallet is ₱150 lower.
 4. Turn Connect to Claude off: it asks first. Ask Claude again: it says there's no summary.
+
+## 38. Shared household stays up to date (2026-12-03). Needs both phones.
+1. On your phone, turn on airplane mode, open the app (it opens from the phone's copy), then turn airplane mode off. Within about a minute (or straight away when you leave the app and come back), your partner's newest entries appear.
+2. Your partner adds a transaction while your app is in the background. Bring your app back to the front: it shows up within a few seconds, without closing the app.
+3. Add something on your phone after step 1: it appears on your partner's phone.
+4. Log out while the app is still offline, then turn the connection back on: nothing happens (no sign-in in the background).

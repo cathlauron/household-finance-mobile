@@ -433,3 +433,9 @@ Area: everything new since 3.8.0 (fx.ts, borrowed.ts, backDated.ts, accountTrail
 - H-98 (possible, cosmetic-to-annoying, TransactionsScreen + FormSwapFade.tsx): on a phone, tapping
   Money out / Money in / Borrowed and then Save within 160 ms saves the side it was on before.
   Very hard to do by hand; not changed.
+
+## 2026-12-03: linked household sync (Cath: her phone missed her partner's entries)
+- H-96 fixed (B-128, Cath's yes 2026-12-03): the quiet sign-in after opening is tried again until it works; coming back to the front reads the household again.
+- H-97 (certain in code, open, ask Cath): once the household is over 100% Space used (layout 2, parts), a save writes this phone's whole household into the parts with no merge (householdPartsSync.ts saveWhenTooBig; pushHouseholdOnce skips the merge at layout 2; the live listener's parts branch replaces the screen without merging waiting changes). A phone that is behind can overwrite the partner's newer entries. Only matters above 100%.
+- H-99 (possible, could lose the link, DataContext.tsx setupHouseholdListener error handler): any "permission denied" from the live listener unlinks this phone from the household (performDissolve 'revoked'), even a passing one (e.g. the listener starting before sign-in is ready). Any other listener error stops live updates silently for the session (now covered by the read on coming back to the front). Ask Cath before changing.
+- The flaky MoneyBatch / RefundDirection / EditPayment screen checks seen while checking this are H-95 (fixed in pull request #2, checks run with animations off).
