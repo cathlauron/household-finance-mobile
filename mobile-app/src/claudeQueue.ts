@@ -3,6 +3,7 @@
 // with everything else, then deletes it from the queue. Claude can add; it can never change
 // or remove anything already in the app.
 import type { HouseholdModel, ManualTransaction, PaymentMethod } from './types';
+import { buildTransactionsList } from './transactions';
 
 export type QueueEntry = {
   id: string; // the queue document's id
@@ -16,6 +17,16 @@ export type QueueEntry = {
 };
 
 export const REVIEW_WHY = 'Added by Claude';
+export const MAYBE_LOGGED = `${REVIEW_WHY}, maybe already logged`;
+
+// Screenshots (Cath, 2026-12-09): a row already in the app on the same day, for the same amount,
+// the same way (in or out), is probably the same one. It is still added (two coffees on one day
+// happen), but its review note says so, so it can be removed under To review.
+function looksLogged(model: HouseholdModel, date: string, amount: number, direction: 'in' | 'out'): boolean {
+  return buildTransactionsList(model).some(
+    (t) => t.date === date && t.direction === direction && Math.abs(Number(t.amount) - amount) < 0.005
+  );
+}
 const MAX_AMOUNT = 100_000_000;
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -60,7 +71,7 @@ export function entryToTransaction(model: HouseholdModel, entry: QueueEntry, tod
     ...(note ? { notes: note } : {}),
     ...(paymentMethod ? { paymentMethod } : {}),
     needsReview: true,
-    reviewWhy: paymentMethod ? REVIEW_WHY : `${REVIEW_WHY}, no account picked`,
+    reviewWhy: looksLogged(model, date, amount, direction) ? MAYBE_LOGGED : paymentMethod ? REVIEW_WHY : `${REVIEW_WHY}, no account picked`,
     ...(username ? { addedBy: username } : {}),
   };
 }

@@ -549,3 +549,15 @@ Setup first: `claude-connector/README.md` (Firebase rules, Cloudflare, Claude co
 2. On one phone, turn on airplane mode, close the app fully, open it, wait a minute, then turn airplane mode off. It still shows the household (no switch to a personal profile) and catches up with the other phone's entries.
 3. Leave the app in the background overnight, then open it: still in the household.
 4. (Only if you want to try it) the owner removes the other member from Profile › Household: the removed phone shows a pop-up "You left the shared household". Rejoin with an invite afterwards.
+
+## 40. Screenshots to Claude, for Cath and Bebi (2026-12-09). Needs your phones.
+
+The connector part works with the 3.11 app already; the "maybe already logged" note and the
+category names come with the next build.
+
+1. In a Claude chat with the Finance Flow connector on, send a screenshot of a few GCash or bank
+   rows and say "add these to Finance Flow".
+2. Claude lists the rows (date, name, amount, account) and asks once. Say yes.
+3. Open the app: the rows are under To review, each tagged "Added by Claude".
+4. Bebi does the same from Bebi's own Claude, with Bebi's own link: they land on Bebi's phone.
+5. (Next build) Send a row that's already in the app: it says "maybe already logged".

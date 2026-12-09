@@ -91,3 +91,35 @@ test('queue: each entry is added once, even if the queue is read twice', () => {
   assert.deepEqual(again.done, ['a']);
   assert.equal(transactionIdFor('a/../b'), 'claude-ab');
 });
+
+// Screenshots to Claude (Cath, 2026-12-09): Cath and Bebi send screenshots, Claude adds every row.
+// A row that's already in the app (same day, same amount, same way) is flagged, never dropped.
+test('queue: an entry that looks already logged says so in the review note', () => {
+  const m = model();
+  // Jeep, 40 out on Nov 4 is already in the app (t2).
+  const dup = entryToTransaction(m, { id: 'q', label: 'JEEPNEY FARE', amount: 40, date: '2026-11-04', account: 'Wallet' }, today);
+  assert.equal(dup.reviewWhy, 'Added by Claude, maybe already logged');
+  const dupNoAccount = entryToTransaction(m, { id: 'q', label: 'x', amount: 40, date: '2026-11-04' }, today);
+  assert.equal(dupNoAccount.reviewWhy, 'Added by Claude, maybe already logged');
+  // A different day, amount or direction is new.
+  assert.equal(entryToTransaction(m, { id: 'q', label: 'x', amount: 40, date: '2026-11-05', account: 'Wallet' }, today).reviewWhy, 'Added by Claude');
+  assert.equal(entryToTransaction(m, { id: 'q', label: 'x', amount: 41, date: '2026-11-04', account: 'Wallet' }, today).reviewWhy, 'Added by Claude');
+  assert.equal(entryToTransaction(m, { id: 'q', label: 'x', amount: 40, direction: 'in', date: '2026-11-04', account: 'Wallet' }, today).reviewWhy, 'Added by Claude');
+});
+
+test('queue: two same rows in one screenshot are both added, and only matched against what was there before', () => {
+  const m = model();
+  const out = applyQueue(m, [{ id: 'a', label: 'Coffee', amount: 120, date: '2026-11-09' }, { id: 'b', label: 'Coffee', amount: 120, date: '2026-11-09' }], today);
+  const added = out.model.manualTransactions.filter((t) => t.id.startsWith('claude-'));
+  assert.equal(added.length, 2);
+  assert.deepEqual(added.map((t) => t.reviewWhy), ['Added by Claude, no account picked', 'Added by Claude, no account picked']);
+});
+
+test('summary lists the category names Claude can pick from, with no amounts', () => {
+  const m = model();
+  m.categories = [{ id: 'g', name: 'Groceries', color: '#0f0' }, { id: 'f', name: 'Food', color: '#f00' }, { id: 'n', name: 'Acct 12345678', color: '#00f' }];
+  const s = buildClaudeSummary(m, today);
+  assert.deepEqual(s.categoryNames, ['Groceries', 'Food', 'Acct ••••']);
+  m.categories = Array.from({ length: 80 }, (_, i) => ({ id: 'c' + i, name: 'C' + i, color: '#000' }));
+  assert.equal(buildClaudeSummary(m, today).categoryNames.length, 60);
+});

@@ -39,8 +39,67 @@ test('initialize, tools/list, and a notification gets 202 with no body', async (
   const init = await rpc(linked(), { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
   assert.equal(init.body.result.serverInfo.name, 'finance-flow');
   const list = await rpc(linked(), { jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.body.result.tools.map((t) => t.name), ['get_finance_summary', 'add_transaction', 'list_pending_transactions', 'cancel_pending_transaction', 'get_app_issues']);
+  assert.deepEqual(list.body.result.tools.map((t) => t.name), ['get_finance_summary', 'add_transaction', 'add_transactions', 'list_pending_transactions', 'cancel_pending_transaction', 'get_app_issues']);
   assert.equal((await rpc(linked(), { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
+  assert.match(init.body.result.instructions, /screenshot/i, 'Claude is told how to handle screenshots');
+  assert.match(init.body.result.instructions, /confirm/i, 'Claude asks before adding');
+});
+
+test('each person has their own link and their own queue (Cath and Bebi)', async () => {
+  const CATH = 'c'.repeat(40);
+  const BEBI = 'd'.repeat(40);
+  const people = { CONNECTOR_USERS: JSON.stringify({ [CATH]: { uid: 'uidC', name: 'Cath' }, [BEBI]: { uid: 'uidB', name: 'Bebi' }, ['e'.repeat(10)]: { uid: 'uidX' } }) };
+  const store = fakeStore({ 'claudeLinks/uidC': { summary: {}, updatedAt: Date.now(), v: 1 }, 'claudeLinks/uidB': { summary: {}, updatedAt: Date.now(), v: 1 } });
+  const h = makeHandler({ store });
+  const send = (secret, args, extra = {}) =>
+    h(new Request(`https://x/mcp/${secret}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_transaction', arguments: args } }) }), { ...people, ...extra });
+  assert.equal((await send(CATH, { label: 'Jollibee', amount: 300 })).status, 200);
+  assert.equal((await send(BEBI, { label: 'Grab', amount: 150 })).status, 200);
+  const keys = Object.keys(store.docs).filter((k) => k.includes('/queue/'));
+  assert.equal(keys.filter((k) => k.startsWith('claudeLinks/uidC/queue/')).length, 1);
+  assert.equal(keys.filter((k) => k.startsWith('claudeLinks/uidB/queue/')).length, 1);
+  const bebiEntry = store.docs[keys.find((k) => k.startsWith('claudeLinks/uidB/'))];
+  assert.equal(bebiEntry.label, 'Grab');
+  assert.equal(bebiEntry.via, 'Bebi');
+  assert.equal((await send('e'.repeat(10), { label: 'x', amount: 1 })).status, 404, 'a short secret is never accepted');
+  assert.equal((await send('f'.repeat(40), { label: 'x', amount: 1 })).status, 404);
+  assert.equal((await send('{', { label: 'x', amount: 1 }, { CONNECTOR_USERS: '{' })).status, 404, 'a broken list lets no one in');
+  // The older single-person setup keeps working next to the list.
+  assert.equal((await send(SECRET, { label: 'x', amount: 1 }, env)).status, 200);
+});
+
+test('add_transactions queues a whole screenshot at once and reports the bad ones', async () => {
+  const store = linked();
+  const r = await call(store, 'add_transactions', {
+    transactions: [
+      { label: 'Jollibee', amount: 320, date: '2026-12-01', account: 'Gcash', category: 'Food' },
+      { label: 'Salary', amount: 20000, direction: 'in', date: '2026-12-01' },
+      { label: 'Bad', amount: -5 },
+      { label: 'Meralco', amount: 2450.5 },
+    ],
+  });
+  assert.notEqual(r.body.result.isError, true);
+  const out = JSON.parse(r.body.result.content[0].text);
+  assert.equal(out.queued, 3);
+  assert.equal(out.notQueued, 1);
+  assert.equal(out.problems[0].index, 2);
+  const queued = Object.keys(store.docs).filter((k) => k.startsWith('claudeLinks/uid1/queue/'));
+  assert.equal(queued.length, 3);
+  assert.equal(store.docs['claudeLinks/uid1/queue/q2'].direction, 'in');
+  // Too many at once, none at all, and Connect to Claude off are all refused.
+  const tooMany = await call(linked(), 'add_transactions', { transactions: Array.from({ length: 31 }, (_, i) => ({ label: 'x' + i, amount: 1 })) });
+  assert.equal(tooMany.body.result.isError, true);
+  assert.equal((await call(linked(), 'add_transactions', { transactions: [] })).body.result.isError, true);
+  assert.match((await call(fakeStore(), 'add_transactions', { transactions: [{ label: 'x', amount: 1 }] })).body.result.content[0].text, /Connect to Claude is off/);
+});
+
+test('add_transactions stops at the queue limit', async () => {
+  const docs = { 'claudeLinks/uid1': { summary: {}, updatedAt: Date.now(), v: 1 } };
+  for (let i = 0; i < 99; i++) docs[`claudeLinks/uid1/queue/old${i}`] = { label: 'o', amount: 1 };
+  const store = fakeStore(docs);
+  const out = JSON.parse((await call(store, 'add_transactions', { transactions: [{ label: 'a', amount: 1 }, { label: 'b', amount: 2 }] })).body.result.content[0].text);
+  assert.equal(out.queued, 1);
+  assert.match(out.problems[0].why, /queue is full/);
 });
 
 test('the summary is read, with how old it is', async () => {

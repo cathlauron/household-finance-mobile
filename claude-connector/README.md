@@ -20,6 +20,7 @@ Switching **Connect to Claude** off deletes it straight away.
 
 - `get_finance_summary`
 - `add_transaction` (label, amount, optional direction, category, account, date, note)
+- `add_transactions` (up to 30 at once, e.g. every row of a screenshot)
 - `list_pending_transactions`
 - `cancel_pending_transaction`
 - `get_app_issues` (Sentry)
@@ -65,6 +66,24 @@ Windows PowerShell, in `C:\Projects\household-finance-mobile`.
 
 7. **The app.** Settings › Backup & Data › **Connect to Claude** › Share. Open the app once
    while online; the summary is shared a few seconds later and again after each change.
+
+### A link for each person (Cath and Bebi, 2026-12-09)
+
+Each person gets their own secret, so their own link, and Claude adds to their own queue,
+which their own phone picks up (each person turns on Connect to Claude on their phone).
+Put everyone in one secret, as one line of JSON (no line breaks):
+
+    npx wrangler secret put CONNECTOR_USERS
+    {"<48-letter secret 1>":{"uid":"<User UID 1>","name":"Cath"},"<48-letter secret 2>":{"uid":"<User UID 2>","name":"Bebi"}}
+
+`CONNECTOR_SECRET` + `FINANCE_FLOW_UID` keep working too, so an existing link doesn't change.
+
+### Screenshots
+
+Send Claude a screenshot of a bank, GCash or receipt list and say "add these". The connector
+tells Claude to read every row, use the app's account and category names, show the list and
+ask once, then add them all. Everything lands under To review; a row that matches one already
+in the app (same day, amount and direction) says "maybe already logged".
 
 ### Crash reports in Claude (optional)
 

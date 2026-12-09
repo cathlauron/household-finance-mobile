@@ -22,9 +22,12 @@ export type ClaudeSummary = {
   leftToSpend: { amount: number; until: string; basis: 'payday' | 'endOfMonth' };
   thisMonth: { month: string; moneyIn: number; moneyOut: number; saved: number };
   categories: { name: string; spent: number; budget: number | null; left: number | null }[];
+  // The app's category names, so Claude picks one that exists when it adds a transaction.
+  categoryNames: string[];
   dueBeforePayday: { kind: string; name: string; amount: number; date: string | null }[];
 };
 
+const MAX_CATEGORY_NAMES = 60;
 const r2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -80,6 +83,7 @@ export function buildClaudeSummary(model: HouseholdModel, today: Date = new Date
     leftToSpend: { amount: r2(lts.amount), until: iso(lts.targetDate), basis: lts.basis },
     thisMonth: { month, moneyIn: r2(totals.totalIn), moneyOut: r2(totals.totalOut), saved: r2(totals.totalSaving) },
     categories,
+    categoryNames: [...new Set((model.categories || []).map((c) => cleanName(c.name, '')).filter(Boolean))].slice(0, MAX_CATEGORY_NAMES),
     dueBeforePayday: due,
   };
 }

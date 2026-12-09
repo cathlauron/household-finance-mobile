@@ -2,7 +2,10 @@
 // the tests can run it with a pretend Firestore.
 
 export const PROTOCOL_VERSION = '2025-06-18';
-const MAX_PENDING = 50;
+const MAX_PENDING = 100;
+const MAX_BATCH = 30;
+const OFF = 'Not added: Connect to Claude is off in the app (Settings › Backup & Data), or this person has not shared yet.';
+const FULL = 'Not added: 100 entries are already waiting. Open the app so it picks them up.';
 
 const entrySchema = {
   type: 'object',
@@ -34,6 +37,17 @@ export const TOOLS = [
     inputSchema: entrySchema,
   },
   {
+    name: 'add_transactions',
+    description:
+      'Queue several transactions at once (up to 30), e.g. every row read from a screenshot of a bank, GCash or receipt. Same fields as add_transaction. Each entry is checked on its own; the answer says which were queued and which were not, and why.',
+    inputSchema: {
+      type: 'object',
+      properties: { transactions: { type: 'array', items: entrySchema, minItems: 1, maxItems: 30 } },
+      required: ['transactions'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'list_pending_transactions',
     description: 'List transactions queued with add_transaction that the phone has not picked up yet.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -52,6 +66,18 @@ export const TOOLS = [
     annotations: { readOnlyHint: true },
   },
 ];
+
+export const INSTRUCTIONS = [
+  'Finance Flow household budget (amounts in pesos unless the summary says otherwise).',
+  'Read totals with get_finance_summary. Check crashes with get_app_issues.',
+  'Screenshots of transactions (bank or e-wallet history, receipts, GCash, Maya, cards): read every transaction in them.',
+  'For each: label (the merchant or person, short), amount (a positive number), direction (out for spending and money sent, in for money received),',
+  'date (YYYY-MM-DD; if the screenshot shows no year, use the current year, or last year when that date would be in the future), a category from the summary\'s categoryNames when one fits,',
+  'and account: the account the screenshot is from, using an account name exactly as listed in get_finance_summary.',
+  'Skip pending or failed rows, and transfers between two of the person\'s own accounts unless they ask.',
+  'Show the list (date, label, amount, account) and ask once to confirm before adding; then add them all with add_transactions.',
+  'Everything added waits under To review in the app, so the person can fix or remove it there.',
+].join(' ');
 
 const pad = (n) => String(n).padStart(2, '0');
 // Philippine time (UTC+8) unless told otherwise, so "today" matches the phone.
@@ -83,8 +109,10 @@ const textResult = (value, isError = false) => ({
   ...(isError ? { isError: true } : {}),
 });
 
-export function makeTools({ store, uid, sentry, fetchImpl = fetch, now = () => new Date() }) {
+export function makeTools({ store, uid, who = '', sentry, fetchImpl = fetch, now = () => new Date() }) {
   const linkPath = `claudeLinks/${uid}`;
+  // Who asked Claude (shown nowhere yet; kept with the entry for the phone).
+  const stamp = (entry) => (who ? { ...entry, via: who.slice(0, 40) } : entry);
   const queuePath = `${linkPath}/queue`;
   return {
     async get_finance_summary() {
@@ -97,11 +125,38 @@ export function makeTools({ store, uid, sentry, fetchImpl = fetch, now = () => n
       const { entry, errors } = checkEntry(args || {}, todayIn(8, now()));
       if (errors) return textResult(`Not added: ${errors.join('; ')}.`, true);
       const link = await store.get(linkPath);
-      if (!link) return textResult('Not added: Connect to Claude is off in the app (Settings › Backup & Data).', true);
+      if (!link) return textResult(OFF, true);
       const pending = await store.list(queuePath, MAX_PENDING + 1);
-      if (pending.length >= MAX_PENDING) return textResult(`Not added: ${MAX_PENDING} entries are already waiting. Open the app so it picks them up.`, true);
-      const id = await store.create(queuePath, entry);
+      if (pending.length >= MAX_PENDING) return textResult(FULL, true);
+      const id = await store.create(queuePath, stamp(entry));
       return textResult({ queued: true, id, entry, note: 'It appears in the app under To review next time the app opens.' });
+    },
+    async add_transactions(args) {
+      const list = args && Array.isArray(args.transactions) ? args.transactions : null;
+      if (!list || !list.length) return textResult('Not added: transactions must be a list with at least one entry.', true);
+      if (list.length > MAX_BATCH) return textResult(`Not added: at most ${MAX_BATCH} at a time. Send the rest in another call.`, true);
+      const link = await store.get(linkPath);
+      if (!link) return textResult(OFF, true);
+      const pending = await store.list(queuePath, MAX_PENDING + 1);
+      let room = MAX_PENDING - pending.length;
+      const today = todayIn(8, now());
+      const queued = [];
+      const notQueued = [];
+      for (let i = 0; i < list.length; i++) {
+        const { entry, errors } = checkEntry(list[i] || {}, today);
+        if (errors) {
+          notQueued.push({ index: i, label: list[i] && list[i].label, why: errors.join('; ') });
+          continue;
+        }
+        if (room <= 0) {
+          notQueued.push({ index: i, label: entry.label, why: 'the queue is full; open the app so it picks up what is waiting' });
+          continue;
+        }
+        const id = await store.create(queuePath, stamp(entry));
+        room -= 1;
+        queued.push({ id, date: entry.date, label: entry.label, amount: entry.amount, direction: entry.direction, account: entry.account ?? null });
+      }
+      return textResult({ queued: queued.length, notQueued: notQueued.length, entries: queued, problems: notQueued, note: 'They appear in the app under To review next time the app opens.' }, queued.length === 0);
     },
     async list_pending_transactions() {
       const pending = await store.list(queuePath, MAX_PENDING);
@@ -142,7 +197,7 @@ export async function handleRpc(msg, tools) {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'finance-flow', version: '1.0.0' },
-        instructions: 'Finance Flow household budget. Read totals with get_finance_summary; add spending with add_transaction (the owner reviews it in the app). Check crashes with get_app_issues.',
+        instructions: INSTRUCTIONS,
       });
     case 'ping':
       return reply({});
