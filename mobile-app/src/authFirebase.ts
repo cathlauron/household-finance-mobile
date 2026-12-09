@@ -90,3 +90,11 @@ export function requireCurrentUid(): string {
   }
   return user.uid;
 }
+
+// H-99: a fresh sign-in token from the server (throws when offline or signed out), so a
+// "permission denied" can be told apart from a token that simply wasn't ready.
+export async function refreshSignInToken(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in.');
+  await user.getIdToken(true);
+}
