@@ -543,3 +543,9 @@ Setup first: `claude-connector/README.md` (Firebase rules, Cloudflare, Claude co
 2. Your partner adds a transaction while your app is in the background. Bring your app back to the front: it shows up within a few seconds, without closing the app.
 3. Add something on your phone after step 1: it appears on your partner's phone.
 4. Log out while the app is still offline, then turn the connection back on: nothing happens (no sign-in in the background).
+
+## 39. Phones stay in the same household (2026-12-08). Needs both phones.
+1. Both phones: Profile › Household shows Cath and Casimir.
+2. On one phone, turn on airplane mode, close the app fully, open it, wait a minute, then turn airplane mode off. It still shows the household (no switch to a personal profile) and catches up with the other phone's entries.
+3. Leave the app in the background overnight, then open it: still in the household.
+4. (Only if you want to try it) the owner removes the other member from Profile › Household: the removed phone shows a pop-up "You left the shared household". Rejoin with an invite afterwards.

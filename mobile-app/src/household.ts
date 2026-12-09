@@ -23,7 +23,7 @@
 
 import CryptoJS from 'crypto-js';
 import * as Crypto from 'expo-crypto';
-import { doc, getDoc, setDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, deleteField, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, setDoc, deleteDoc, updateDoc, arrayUnion, arrayRemove, deleteField, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { KeyChangedError } from './keyChain';
 import { db } from './firebase';
 import { encryptJSON, decryptJSON, bytesToHex } from './encryption';
@@ -271,17 +271,29 @@ export type HouseholdDocSnapshot = {
   keyMembers?: string[];
 };
 
+// H-99: the household's member list read straight from the server (never the phone's cache).
+// Errors (permission denied, offline) are passed on.
+export async function readHouseholdFromServer(householdId: string): Promise<{ exists: boolean; members: string[] }> {
+  const snap = await getDocFromServer(doc(db, 'households', householdId));
+  if (!snap.exists()) return { exists: false, members: [] };
+  const d = snap.data();
+  return { exists: true, members: Array.isArray(d.members) ? d.members : [] };
+}
+
 // Watches the household document live for membership changes, dissolutions, or revocations.
+// H-99: `meta.fromCache` says the snapshot came from the phone's own cache, not the server
+// (offline it can say "no such household"); such a snapshot must never unlink the phone.
 export function subscribeToHousehold(
   householdId: string,
-  onUpdate: (data: HouseholdDocSnapshot | null) => void,
+  onUpdate: (data: HouseholdDocSnapshot | null, meta: { fromCache: boolean }) => void,
   onError?: (error: Error) => void
 ): () => void {
   return onSnapshot(
     doc(db, 'households', householdId),
     (snap) => {
+      const meta = { fromCache: !!snap.metadata?.fromCache };
       if (!snap.exists()) {
-        onUpdate(null);
+        onUpdate(null, meta);
         return;
       }
       const data = snap.data();
@@ -297,7 +309,7 @@ export function subscribeToHousehold(
         memberVersions: data.memberVersions && typeof data.memberVersions === 'object' ? data.memberVersions : {},
         keyVersion: typeof data.keyVersion === 'number' ? data.keyVersion : 0,
         keyMembers: Array.isArray(data.keyMembers) ? data.keyMembers : undefined,
-      });
+      }, meta);
     },
     (error) => {
       onError?.(error as Error);

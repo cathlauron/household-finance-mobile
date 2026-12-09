@@ -14,7 +14,7 @@
 // before, with no idea whether it's looking at personal or
 // shared data.
 // ============================================================
-import { getCurrentFirebaseUser } from './authFirebase';
+import { getCurrentFirebaseUser, refreshSignInToken } from './authFirebase';
 import { walkFixtureOn } from './walkFixture';
 import { showSaved } from './components/SavedToast';
 import { ensureUsernameClaim } from './usernameClaim';
@@ -66,11 +66,13 @@ import {
   getHouseholdMemberCount,
   getHouseholdOwner,
   subscribeToHousehold,
+  readHouseholdFromServer,
   loadHouseholdDoc,
   saveHouseholdDataChecked,
 } from './household';
 import type { HouseholdDocSnapshot } from './household';
 import { mergeHouseholds } from './merge3';
+import { decideFromSnapshot, confirmAfterDenied } from './householdLeave';
 import { catchUpKey, KeyChangedError, noteHouseholdReaders, relockHousehold, sealOptions, versionOfKey, writeKeyMembers, forgetKeys } from './keyChain';
 import { canRelockNow, keyMembersToWrite, needsRelock } from './keyChainPlan';
 import { describeNewEntry } from './guest';
@@ -351,10 +353,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
       saveProfileCloudBackup(username, { salt: saltRef.current, data: encrypted }).catch(() => {});
     }
 
-    if (opts.reason === 'alone') {
-      setLinkNoticeMsg('The other member(s) have left the household. Your data has been converted to your personal profile.');
-    } else if (opts.reason === 'revoked') {
-      setLinkNoticeMsg('You are no longer part of this household. Your data has been preserved as a personal profile.');
+    // H-99: said out loud when it happens (it used to show only on the Profile page, easy to
+    // miss, so two phones could drift into separate households without anyone knowing).
+    const leftMsg =
+      opts.reason === 'alone'
+        ? 'The other member(s) have left the household. Your data has been converted to your personal profile.'
+        : opts.reason === 'revoked'
+          ? 'You are no longer part of this household. Your data has been preserved as a personal profile.'
+          : null;
+    if (leftMsg) {
+      setLinkNoticeMsg(leftMsg);
+      Alert.alert('You left the shared household', `${leftMsg} To share again, join from Profile › Household.`);
     }
   }
 
@@ -365,21 +374,27 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
     householdUnsubscribeRef.current = subscribeToHousehold(
       householdId,
-      async (snapshotData) => {
+      async (snapshotData, meta) => {
+        // H-99: only the server can say this phone is out of the household; the phone's own
+        // cache (offline) can show "no such household" or an old member list.
+        const leave = decideFromSnapshot(
+          { exists: !!snapshotData, members: snapshotData?.members ?? [], fromCache: !!meta?.fromCache },
+          currentUid
+        );
         if (!snapshotData) {
           // Document was deleted (dissolved by someone else)
-          await performDissolve(householdId, { reason: 'alone', deleteDoc: false });
+          if (leave === 'dissolved') await performDissolve(householdId, { reason: 'alone', deleteDoc: false });
           return;
         }
 
         const members = snapshotData.members;
         if (!members.includes(currentUid)) {
           // Current user was removed from members by owner
-          await performDissolve(householdId, { reason: 'revoked', deleteDoc: false });
+          if (leave === 'removed') await performDissolve(householdId, { reason: 'revoked', deleteDoc: false });
           return;
         }
 
-        if (members.length === 1 && members[0] === currentUid) {
+        if (leave === 'alone') {
           // Current user is the sole member remaining -> live auto-dissolve!
           let fallbackModel: HouseholdModel | undefined = undefined;
           if (snapshotData.data && householdKeyRef.current) {
@@ -468,8 +483,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const code = (error as any)?.code;
         const msg = error?.message || '';
         if (code === 'permission-denied' || /permission|denied/i.test(msg)) {
-          // Access revoked or household deleted
-          await performDissolve(householdId, { reason: 'revoked', deleteDoc: false });
+          // H-99: a "permission denied" can be passing (the sign-in token not ready, or
+          // expired while offline). Ask the server with a fresh token before leaving.
+          const decision = await confirmAfterDenied({
+            myUid: () => getCurrentFirebaseUser()?.uid ?? null,
+            refreshToken: refreshSignInToken,
+            readFromServer: () => readHouseholdFromServer(householdId),
+          });
+          if (householdIdRef.current !== householdId) return;
+          if (decision === 'removed' || decision === 'dissolved') {
+            await performDissolve(householdId, { reason: 'revoked', deleteDoc: false });
+          } else {
+            // Still in the household: listen again in a moment (the listener stopped).
+            setTimeout(() => {
+              if (householdIdRef.current === householdId && !awaitingOnlineRef.current) setupHouseholdListener(householdId);
+            }, 30_000);
+          }
         }
       }
     );
@@ -632,7 +661,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
           } catch (err) {
             const code = (err as any)?.code;
             const msg = (err as Error)?.message || '';
-            if (code === 'permission-denied' || /permission|denied/i.test(msg)) {
+            // H-99: only when the server, asked with a fresh sign-in token, confirms it.
+            const confirmed =
+              (code === 'permission-denied' || /permission|denied/i.test(msg)) &&
+              (await confirmAfterDenied({
+                myUid: () => getCurrentFirebaseUser()?.uid ?? null,
+                refreshToken: refreshSignInToken,
+                readFromServer: () => readHouseholdFromServer(householdId),
+              })) !== 'stay';
+            if (confirmed) {
               // Access revoked or removed by owner -> self-heal
               await performDissolve(householdId, { reason: 'revoked', deleteDoc: false });
               const encrypted = await loadEncryptedProfileData(username);
@@ -642,6 +679,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
               setLoading(false);
               return fallback;
             }
+            // H-99: not confirmed (offline, a passing refusal): open from the phone's copy,
+            // still linked, and reconnect (H-03), instead of showing a personal profile.
+            throw err;
           }
 
           if (encryptedHousehold) {
