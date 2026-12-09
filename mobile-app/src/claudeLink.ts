@@ -51,7 +51,7 @@ export async function writeClaudeSummary(uid: string, summary: ClaudeSummary): P
 }
 
 export async function readClaudeQueue(uid: string): Promise<QueueEntry[]> {
-  const snap = await withTimeout(getDocs(query(collection(db, 'claudeLinks', uid, 'queue'), limit(50))), 8000, 'Timed out reading Claude entries.');
+  const snap = await withTimeout(getDocs(query(collection(db, 'claudeLinks', uid, 'queue'), limit(100))), 8000, 'Timed out reading Claude entries.');
   return snap.docs.map((d) => ({ ...(d.data() as Omit<QueueEntry, 'id'>), id: d.id }));
 }
 

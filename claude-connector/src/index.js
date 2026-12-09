@@ -1,5 +1,10 @@
 // Finance Flow connector for Claude (Cloudflare Worker, free plan). Claude's custom connector
-// URL is https://<worker>.workers.dev/mcp/<CONNECTOR_SECRET>. Anyone without the secret gets 404.
+// URL is https://<worker>.workers.dev/mcp/<secret>. Anyone without a known secret gets 404.
+//
+// People (2026-12-09, Cath and Bebi): each person has their own secret and so their own link,
+// and their own queue (claudeLinks/{uid}/queue), which their own phone picks up.
+//   CONNECTOR_USERS = {"<secret>": {"uid": "<uid>", "name": "Cath"}, ...}
+// The older single-person setup still works: CONNECTOR_SECRET + FINANCE_FLOW_UID.
 import { makeFirestore } from './firestore.js';
 import { handleRpc, makeTools } from './mcp.js';
 
@@ -10,13 +15,33 @@ function same(a, b) {
   return diff === 0;
 }
 
+// Which person a secret belongs to, or null. Every secret must be at least 32 characters.
+export function personFor(secret, env) {
+  let people = {};
+  if (env.CONNECTOR_USERS) {
+    try {
+      people = JSON.parse(env.CONNECTOR_USERS) || {};
+    } catch {
+      people = {};
+    }
+  }
+  if (env.CONNECTOR_SECRET && env.FINANCE_FLOW_UID) people = { ...people, [env.CONNECTOR_SECRET]: { uid: env.FINANCE_FLOW_UID, name: '' } };
+  let found = null;
+  for (const [known, person] of Object.entries(people)) {
+    // Compare every secret (no early exit), so timing doesn't tell which one was close.
+    if (known.length >= 32 && same(secret, known) && person && typeof person.uid === 'string' && person.uid) found = person;
+  }
+  return found;
+}
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 export function makeHandler(deps = {}) {
   return async function fetchHandler(request, env) {
     const url = new URL(request.url);
     const m = url.pathname.match(/^\/mcp\/([^/]+)\/?$/);
-    if (!m || !env.CONNECTOR_SECRET || env.CONNECTOR_SECRET.length < 32 || !same(m[1], env.CONNECTOR_SECRET)) return new Response('Not found', { status: 404 });
+    const person = m ? personFor(m[1], env) : null;
+    if (!person) return new Response('Not found', { status: 404 });
     if (request.method === 'GET' || request.method === 'DELETE') return new Response(null, { status: 405, headers: { allow: 'POST' } });
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
     let body;
@@ -30,7 +55,8 @@ export function makeHandler(deps = {}) {
       makeFirestore({ projectId: env.FIREBASE_PROJECT_ID, serviceAccount: JSON.parse(env.FIREBASE_SERVICE_ACCOUNT), fetchImpl: deps.fetchImpl });
     const tools = makeTools({
       store,
-      uid: env.FINANCE_FLOW_UID,
+      uid: person.uid,
+      who: person.name || '',
       sentry: { token: env.SENTRY_TOKEN, org: env.SENTRY_ORG, project: env.SENTRY_PROJECT, host: env.SENTRY_HOST },
       fetchImpl: deps.fetchImpl,
     });
