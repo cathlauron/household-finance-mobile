@@ -561,3 +561,11 @@ category names come with the next build.
 3. Open the app: the rows are under To review, each tagged "Added by Claude".
 4. Bebi does the same from Bebi's own Claude, with Bebi's own link: they land on Bebi's phone.
 5. (Next build) Send a row that's already in the app: it says "maybe already logged".
+
+## 41. To review asks for the account (2026-12-10, next build). Needs your phone.
+
+1. Send Claude a screenshot where the account isn't clear, and let it add the rows.
+2. Open To review. Each card has an Account line. A row with no account says **Pick one ›** in red, and Looks right is faded.
+3. Tap Pick one. A "Which account?" list rises from the bottom. Pick the violet Gcash. The card now shows Gcash, and Looks right works. Tap it, and the Gcash balance goes down.
+4. On another row, tap Pick one › **Just record it**. The row is confirmed with no account and no balance change.
+5. With some rows still saying Pick one, tap **Approve all**. The rows that have an account are confirmed, and a message says how many still need an account.

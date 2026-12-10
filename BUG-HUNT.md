@@ -448,4 +448,4 @@ Area: everything new since 3.8.0 (fx.ts, borrowed.ts, backDated.ts, accountTrail
 - Area: To review (src/screens/ReviewScreen.tsx approve). What Cath saw: tapped Looks right on 6 Claude rows; only the 2 that had the violet Gcash changed the balance, 4 stayed with no account.
 - Sure: certain (approve only removes needsReview). How bad: breaks a task (balances quietly wrong).
 - Also: two accounts named "Gcash" mean Claude can't pick one (claudeQueue findAccount matches by name; the summary hides digits).
-- Status: asked Cath (card) whether Looks right should ask for the account first (mockup before building).
+- Status: Cath chose to ask for the account first, then mockup B (2026-12-10). Built: B-130.

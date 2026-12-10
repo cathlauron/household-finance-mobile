@@ -1622,3 +1622,7 @@ design system "Finance Flow" https://claude.ai/artifact/CHvvSdWHaX5qkmDvSE3BVZ,
 
 ### 2026-12-10: Either phone picks up Claude rows (Cath's yes on the card)
 - Connector only, no app build or rules change: CONNECTOR_SHARE groups uids; each row is written with the same id to every member's queue whose Connect to Claude is on. The app's transaction id comes from the queue id, so it's added once; a 2-minute cron (and list_pending) removes the copies once one phone picked it up. Cancel removes every copy. 15 connector checks (3 new, red on old code).
+
+### 2026-12-10: To review asks for the account (H-100 / B-130, Cath's pick: mockup B)
+- ReviewScreen: Account line on every card; "Pick one ›" opens the account list (ChoiceSheet + AccountPicker, back-dated ask, Just record it); Looks right waits for an account; Approve all skips rows with none and says how many. Logic in reviewAccount.ts.
+- Checks: tests/reviewAccount.test.mjs (4), __tests__/ReviewAccount.test.tsx (5), red before. check:all passed (458 logic, 411 screens). Phone: TEST-3 section 41.
