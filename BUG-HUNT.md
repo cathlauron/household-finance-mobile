@@ -443,3 +443,9 @@ Area: everything new since 3.8.0 (fx.ts, borrowed.ts, backDated.ts, accountTrail
 ## 2026-12-08: households split apart (Cath: "I am no longer in Casimir's household")
 - H-99 fixed (B-129, Cath's yes 2026-12-08): cache-only snapshots never unlink; a "permission denied" is checked with the server (fresh token) first; leaving now says so in a pop-up. Opening the app on a refused/unconfirmed read opens the phone's copy, still linked (H-03), instead of a personal profile for that session.
 - Still possible by design: the owner removing someone, or the last other member leaving, unlinks (now with a pop-up).
+
+### H-100 (2026-12-10, Cath on Casimir's phone): "Looks right" accepts a Claude row with no account
+- Area: To review (src/screens/ReviewScreen.tsx approve). What Cath saw: tapped Looks right on 6 Claude rows; only the 2 that had the violet Gcash changed the balance, 4 stayed with no account.
+- Sure: certain (approve only removes needsReview). How bad: breaks a task (balances quietly wrong).
+- Also: two accounts named "Gcash" mean Claude can't pick one (claudeQueue findAccount matches by name; the summary hides digits).
+- Status: asked Cath (card) whether Looks right should ask for the account first (mockup before building).
