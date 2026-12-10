@@ -7,6 +7,7 @@
 // The older single-person setup still works: CONNECTOR_SECRET + FINANCE_FLOW_UID.
 import { makeFirestore } from './firestore.js';
 import { handleRpc, makeTools } from './mcp.js';
+import { cleanShared, othersFor, shareGroups } from './share.js';
 
 function same(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
@@ -57,6 +58,7 @@ export function makeHandler(deps = {}) {
       store,
       uid: person.uid,
       who: person.name || '',
+      others: othersFor(person.uid, env),
       sentry: { token: env.SENTRY_TOKEN, org: env.SENTRY_ORG, project: env.SENTRY_PROJECT, host: env.SENTRY_HOST },
       fetchImpl: deps.fetchImpl,
     });
@@ -67,4 +69,17 @@ export function makeHandler(deps = {}) {
   };
 }
 
-export default { fetch: makeHandler() };
+// Every 2 minutes (wrangler.toml): remove copies of rows one phone already picked up.
+export async function scheduled(env, deps = {}) {
+  const groups = shareGroups(env).filter((g) => g.length > 1);
+  if (!groups.length) return 0;
+  const store = deps.store || makeFirestore({ projectId: env.FIREBASE_PROJECT_ID, serviceAccount: JSON.parse(env.FIREBASE_SERVICE_ACCOUNT) });
+  let removed = 0;
+  for (const g of groups) removed += await cleanShared(store, g, deps.now || Date.now());
+  return removed;
+}
+
+export default {
+  fetch: makeHandler(),
+  scheduled: (event, env, ctx) => ctx.waitUntil(scheduled(env)),
+};

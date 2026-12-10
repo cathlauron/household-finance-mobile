@@ -78,6 +78,15 @@ Put everyone in one secret, as one line of JSON (no line breaks):
 
 `CONNECTOR_SECRET` + `FINANCE_FLOW_UID` keep working too, so an existing link doesn't change.
 
+### One household, either phone (Cath, 2026-12-10)
+
+    npx wrangler secret put CONNECTOR_SHARE
+    [["<Cath's User UID>","<Bebi's User UID>"]]
+
+A row sent with either link then waits for every member in the group whose Connect to Claude is
+on, with the same id, so whichever phone opens first adds it, once. Every 2 minutes (cron in
+wrangler.toml) the copies left behind are removed, so a row deleted in the app never comes back.
+
 ### Screenshots
 
 Send Claude a screenshot of a bank, GCash or receipt list and say "add these". The connector

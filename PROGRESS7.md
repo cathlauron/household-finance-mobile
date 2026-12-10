@@ -1619,3 +1619,6 @@ design system "Finance Flow" https://claude.ai/artifact/CHvvSdWHaX5qkmDvSE3BVZ,
 - Connector: a link per person (`CONNECTOR_USERS`), `add_transactions` (up to 30), screenshot steps sent to Claude on connect. 12 connector checks (4 new, red on old code).
 - App: a Claude row matching one already logged (same day, amount, direction) says "Added by Claude, maybe already logged"; the summary carries `categoryNames`; the phone reads up to 100 waiting rows. 3 new logic checks (2 red before). check:all passed (454 logic, 406 screens).
 - Still to do: deploy the connector and set up Bebi's link (Cath's PC); TEST-3 section 40.
+
+### 2026-12-10: Either phone picks up Claude rows (Cath's yes on the card)
+- Connector only, no app build or rules change: CONNECTOR_SHARE groups uids; each row is written with the same id to every member's queue whose Connect to Claude is on. The app's transaction id comes from the queue id, so it's added once; a 2-minute cron (and list_pending) removes the copies once one phone picked it up. Cancel removes every copy. 15 connector checks (3 new, red on old code).

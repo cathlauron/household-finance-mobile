@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createVerify } from 'node:crypto';
-import { makeHandler } from '../src/index.js';
+import { makeHandler, scheduled } from '../src/index.js';
+import { cleanShared, SETTLE_MS } from '../src/share.js';
 import { checkEntry, todayIn } from '../src/mcp.js';
 import { signJwt, fromFields, toFields } from '../src/firestore.js';
 
@@ -15,6 +16,7 @@ function fakeStore(docs = {}) {
     async get(p) { return docs[p] ? { id: p.split('/').pop(), ...docs[p] } : null; },
     async list(p) { return Object.entries(docs).filter(([k]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(([k, v]) => ({ id: k.split('/').pop(), ...v })); },
     async create(p, data) { const id = 'q' + ++n; docs[`${p}/${id}`] = data; return id; },
+    async put(p, id, data) { docs[`${p}/${id}`] = data; return id; },
     async remove(p) { delete docs[p]; },
   };
 }
@@ -170,4 +172,62 @@ test('the Google sign-in note is signed with the server key (RS256)', async () =
 test('Firestore values go both ways', () => {
   const x = { a: 1, b: 2.5, c: 'x', d: [true, null], e: { f: 'g' } };
   assert.deepEqual(fromFields(toFields(x)), x);
+});
+
+// Shared queues (Cath, 2026-12-10): one Claude account, mostly one phone. Either phone picks up
+// rows from either link, exactly once, and a row picked up (then maybe deleted) never comes back.
+const CATH = 'c'.repeat(40);
+const BEBI = 'd'.repeat(40);
+const shareEnv = {
+  CONNECTOR_USERS: JSON.stringify({ [CATH]: { uid: 'uidC', name: 'Cath' }, [BEBI]: { uid: 'uidB', name: 'Bebi' } }),
+  CONNECTOR_SHARE: JSON.stringify([['uidC', 'uidB']]),
+};
+const household = () => fakeStore({ 'claudeLinks/uidC': { summary: {}, updatedAt: Date.now(), v: 1 }, 'claudeLinks/uidB': { summary: {}, updatedAt: Date.now(), v: 1 } });
+const queueOf = (store, uid) => Object.keys(store.docs).filter((k) => k.startsWith(`claudeLinks/${uid}/queue/`)).map((k) => k.split('/').pop());
+async function shared(store, secret, name, args, env = shareEnv) {
+  const h = makeHandler({ store });
+  const res = await h(new Request(`https://x/mcp/${secret}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }), env);
+  return (await res.json()).result;
+}
+
+test('shared household: a row sent with either link waits in both queues, with the same id', async () => {
+  const store = household();
+  await shared(store, CATH, 'add_transactions', { transactions: [{ label: 'Tap to Pay', amount: 110 }, { label: 'QR', amount: 201 }] });
+  await shared(store, BEBI, 'add_transaction', { label: 'Grab', amount: 150 });
+  assert.equal(queueOf(store, 'uidC').length, 3);
+  assert.deepEqual(queueOf(store, 'uidC').sort(), queueOf(store, 'uidB').sort());
+  const one = store.docs[`claudeLinks/uidB/queue/${queueOf(store, 'uidB')[0]}`];
+  assert.deepEqual(one.to.sort(), ['uidB', 'uidC']);
+  // Bebi's Connect to Claude off: only Cath's queue gets it.
+  delete store.docs['claudeLinks/uidB'];
+  await shared(store, CATH, 'add_transaction', { label: 'Solo', amount: 5 });
+  assert.equal(queueOf(store, 'uidC').length, 4);
+  assert.equal(queueOf(store, 'uidB').length, 3);
+  // Without CONNECTOR_SHARE nothing is shared (as before).
+  const alone = household();
+  await shared(alone, CATH, 'add_transaction', { label: 'x', amount: 1 }, { CONNECTOR_USERS: shareEnv.CONNECTOR_USERS });
+  assert.equal(queueOf(alone, 'uidB').length, 0);
+});
+
+test('shared household: once one phone picks a row up, the other copy is removed (never added again)', async () => {
+  const store = household();
+  await shared(store, CATH, 'add_transaction', { label: 'Tap to Pay', amount: 560 });
+  const [id] = queueOf(store, 'uidC');
+  const created = store.docs[`claudeLinks/uidC/queue/${id}`].createdAt;
+  // Nobody picked it up: nothing is removed.
+  assert.equal(await cleanShared(store, ['uidC', 'uidB'], created + SETTLE_MS + 1), 0);
+  // Bebi's phone picks it up (deletes its own copy).
+  delete store.docs[`claudeLinks/uidB/queue/${id}`];
+  assert.equal(await cleanShared(store, ['uidC', 'uidB'], created + 1000), 0, 'too new: maybe still being written');
+  assert.equal(await scheduled(shareEnv, { store, now: created + SETTLE_MS + 1 }), 1);
+  assert.equal(queueOf(store, 'uidC').length, 0);
+  assert.equal(await scheduled({}, { store }), 0, 'nothing to do without CONNECTOR_SHARE');
+});
+
+test('shared household: cancelling removes every copy', async () => {
+  const store = household();
+  await shared(store, BEBI, 'add_transaction', { label: 'Oops', amount: 9 });
+  const [id] = queueOf(store, 'uidB');
+  await shared(store, CATH, 'cancel_pending_transaction', { id });
+  assert.equal(queueOf(store, 'uidB').length + queueOf(store, 'uidC').length, 0);
 });
