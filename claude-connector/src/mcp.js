@@ -2,6 +2,8 @@
 // the tests can run it with a pretend Firestore.
 
 export const PROTOCOL_VERSION = '2025-06-18';
+import { cleanShared, newId } from './share.js';
+
 const MAX_PENDING = 100;
 const MAX_BATCH = 30;
 const OFF = 'Not added: Connect to Claude is off in the app (Settings › Backup & Data), or this person has not shared yet.';
@@ -109,11 +111,24 @@ const textResult = (value, isError = false) => ({
   ...(isError ? { isError: true } : {}),
 });
 
-export function makeTools({ store, uid, who = '', sentry, fetchImpl = fetch, now = () => new Date() }) {
+export function makeTools({ store, uid, who = '', others = [], sentry, fetchImpl = fetch, now = () => new Date() }) {
   const linkPath = `claudeLinks/${uid}`;
   // Who asked Claude (shown nowhere yet; kept with the entry for the phone).
   const stamp = (entry) => (who ? { ...entry, via: who.slice(0, 40) } : entry);
   const queuePath = `${linkPath}/queue`;
+  // Every queue a new row goes to: this person's, plus each household member (CONNECTOR_SHARE)
+  // whose Connect to Claude is on. Same id everywhere, so it is only ever added once.
+  async function targets() {
+    const out = [uid];
+    for (const o of others) if (await store.get(`claudeLinks/${o}`)) out.push(o);
+    return out;
+  }
+  async function enqueue(entry, to) {
+    if (to.length < 2) return store.create(queuePath, stamp(entry));
+    const id = newId();
+    for (const t of to) await store.put(`claudeLinks/${t}/queue`, id, stamp({ ...entry, to }));
+    return id;
+  }
   return {
     async get_finance_summary() {
       const doc = await store.get(linkPath);
@@ -128,7 +143,7 @@ export function makeTools({ store, uid, who = '', sentry, fetchImpl = fetch, now
       if (!link) return textResult(OFF, true);
       const pending = await store.list(queuePath, MAX_PENDING + 1);
       if (pending.length >= MAX_PENDING) return textResult(FULL, true);
-      const id = await store.create(queuePath, stamp(entry));
+      const id = await enqueue(entry, await targets());
       return textResult({ queued: true, id, entry, note: 'It appears in the app under To review next time the app opens.' });
     },
     async add_transactions(args) {
@@ -139,6 +154,7 @@ export function makeTools({ store, uid, who = '', sentry, fetchImpl = fetch, now
       if (!link) return textResult(OFF, true);
       const pending = await store.list(queuePath, MAX_PENDING + 1);
       let room = MAX_PENDING - pending.length;
+      const to = await targets();
       const today = todayIn(8, now());
       const queued = [];
       const notQueued = [];
@@ -152,22 +168,24 @@ export function makeTools({ store, uid, who = '', sentry, fetchImpl = fetch, now
           notQueued.push({ index: i, label: entry.label, why: 'the queue is full; open the app so it picks up what is waiting' });
           continue;
         }
-        const id = await store.create(queuePath, stamp(entry));
+        const id = await enqueue(entry, to);
         room -= 1;
         queued.push({ id, date: entry.date, label: entry.label, amount: entry.amount, direction: entry.direction, account: entry.account ?? null });
       }
       return textResult({ queued: queued.length, notQueued: notQueued.length, entries: queued, problems: notQueued, note: 'They appear in the app under To review next time the app opens.' }, queued.length === 0);
     },
     async list_pending_transactions() {
+      if (others.length) await cleanShared(store, [uid, ...others], now().getTime());
       const pending = await store.list(queuePath, MAX_PENDING);
-      return textResult(pending.map(({ _createTime, ...e }) => e));
+      return textResult(pending.map(({ _createTime, to, ...e }) => e));
     },
     async cancel_pending_transaction(args) {
       const id = args && typeof args.id === 'string' ? args.id : '';
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return textResult('Not removed: id is not valid.', true);
       const doc = await store.get(`${queuePath}/${id}`);
       if (!doc) return textResult('Not found: it was already picked up by the app, or never queued.', true);
-      await store.remove(`${queuePath}/${id}`);
+      const where = Array.isArray(doc.to) && doc.to.includes(uid) ? doc.to : [uid];
+      for (const u of where) await store.remove(`claudeLinks/${u}/queue/${id}`);
       return textResult({ removed: id });
     },
     async get_app_issues(args) {

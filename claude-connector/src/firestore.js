@@ -102,6 +102,11 @@ export function makeFirestore({ projectId, serviceAccount, fetchImpl = fetch }) 
       const d = await call(collectionPath, { method: 'POST', body: JSON.stringify({ fields: toFields(data) }) });
       return idOf(d.name);
     },
+    // A document with an id we choose (the same id in every shared queue).
+    async put(collectionPath, id, data) {
+      await call(`${collectionPath}?documentId=${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ fields: toFields(data) }) });
+      return id;
+    },
     async remove(path) {
       await call(path, { method: 'DELETE' });
     },
