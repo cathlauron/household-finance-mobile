@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>To review: pick the account</title>
+<meta name="claude:search" content="Phone app mockup with two options for a To review screen: when a transaction has no account, tapping Looks right first asks which account it came from. Phone frames show cards, a bottom sheet list of accounts and a Just record it choice. Also called account picker, review card, bottom sheet mockup.">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain, calm, the app's own look
+   IDEA: two real screens side by side, the way the app would ship
+   PICTURE: phone frames of To review and the account list
+   COLOUR and TYPE: Finance Flow's palette and Nunito
+   LAYOUT: one row of phones per option, a short question underneath */
+:root{--t:#111;--m:#636366;--f:#AEAEB2;--l:#D1D1D6;--s:#F2F2F7;--c:#fff;--a:#B0234F;--at:#F6E3EA;--g:#1F7A3D;--gt:#E3F1E7;--r:#D70015;--rt:#FBE5E7;--page:#E9E9EE;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--t:#fff;--m:#AEAEB2;--f:#636366;--l:#38383A;--s:#000;--c:#1C1C1E;--a:#F0668F;--at:#3A1A25;--g:#5FC48A;--gt:#15291D;--r:#FF6961;--rt:#3A1515;--page:#111113;color-scheme:dark}}
+:root[data-theme="dark"]{--t:#fff;--m:#AEAEB2;--f:#636366;--l:#38383A;--s:#000;--c:#1C1C1E;--a:#F0668F;--at:#3A1A25;--g:#5FC48A;--gt:#15291D;--r:#FF6961;--rt:#3A1515;--page:#111113;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--t);font-family:'Nunito',sans-serif;line-height:1.4;overflow-x:clip}
+main{max-width:1060px;margin:0 auto;padding:28px 16px 56px}
+h1{font-size:30px;margin:0 0 6px;font-weight:800;line-height:1.1}
+.lead{color:var(--m);margin:0 0 8px;max-width:70ch;font-size:16px}
+section{margin-top:40px}
+section>h2{font-size:22px;margin:0 0 4px;font-weight:800}
+section>p{color:var(--m);margin:0 0 16px;max-width:70ch}
+.flow{display:flex;flex-wrap:wrap;gap:22px}
+.step{width:300px;max-width:100%}
+.step h3{font-size:14px;font-weight:800;margin:0 0 8px}
+.ph{position:relative;height:600px;background:var(--s);border:0.5px solid var(--l);border-radius:24px;overflow:hidden}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 4px;font-size:16px}
+.lk{color:var(--a)}.lk b{font-weight:800}
+.title{font-size:28px;font-weight:800;padding:2px 16px 4px}
+.intro{font-size:14px;color:var(--m);padding:0 18px 10px}
+.card{margin:0 14px 12px;background:var(--c);border-radius:12px;padding:14px}
+.top{display:flex;align-items:center;gap:8px}
+.top div{flex:1}.nm{font-size:16px;font-weight:700}.mt{font-size:12.5px;color:var(--m)}
+.am{font-size:16px;font-weight:700;color:var(--r)}
+.kv{display:flex;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:0.5px solid var(--l);font-size:14px}
+.kv span:first-child{color:var(--m)}
+.kv+.kv{margin-top:0;padding-top:8px}
+.miss{color:var(--a);font-weight:800}
+.why{font-size:12.5px;color:var(--m);margin-top:8px}
+.btns{display:flex;gap:8px;margin-top:12px}
+.btn{flex:1;text-align:center;font-size:14px;font-weight:800;padding:10px 0;border-radius:10px}
+.go{background:var(--a);color:#fff}.ch{background:var(--at);color:var(--a)}
+.off{opacity:.4}
+.tapped{outline:3px solid var(--g);outline-offset:2px}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:96px;background:var(--s);border-radius:16px 16px 0 0;padding-top:8px}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--l);margin:0 auto 8px}
+.sh{font-size:17px;font-weight:800;text-align:center}
+.ss{font-size:12.5px;color:var(--m);text-align:center;margin:2px 18px 10px}
+.lbl{font-size:12px;color:var(--m);padding:2px 18px}
+.grp{margin:0 14px 6px;background:var(--c);border-radius:12px}
+.row{display:flex;align-items:center;gap:10px;padding:7px 12px;font-size:14px}
+.row+.row{border-top:0.5px solid var(--l)}
+.row i{width:10px;height:10px;border-radius:3px;flex:none}
+.row div{flex:1}.row small{display:block;color:var(--m);font-size:12px}
+.row .v{color:var(--m);white-space:nowrap}
+.row.on{background:var(--at)}.row.on .v{color:var(--a);font-weight:800}
+.just{margin:0 14px;padding:11px 12px;border-radius:12px;background:var(--c);font-size:14px}
+.just b{font-weight:800}.just small{display:block;color:var(--m);font-size:12px}
+.toast{position:absolute;left:14px;right:14px;bottom:18px;background:var(--gt);border-radius:12px;padding:10px 12px;font-size:13px}
+.toast b{color:var(--g)}
+.q{margin:18px 0 0;padding:12px 14px;background:var(--c);border-radius:12px;max-width:70ch;font-size:15px}
+.q b{font-weight:800}
+.sample{font-size:12px;color:var(--m);margin-top:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>To review: pick the account first</h1>
+<p class="lead">When a row from Claude (or anywhere) has no account, "Looks right" asks which account the money came from. That way the balance always changes when you confirm it. Rows that already have an account work exactly like today: one tap.</p>
+<p class="sample">Sample rows and balances.</p>
+
+<section>
+<h2>A. Looks right opens the account list</h2>
+<p>The card looks the same as today. Tapping Looks right on a row with no account brings up the account list from the bottom, the same kind of list as the other dropdowns. Picking an account sets it and confirms the row in one go.</p>
+<div class="flow" id="a"></div>
+</section>
+
+<section>
+<h2>B. The card shows the missing account</h2>
+<p>Each card gets an Account line. When it's missing, it says "Pick one" in red, and Looks right stays faded until you pick. Tapping Pick one opens the same account list. Then you tap Looks right.</p>
+<div class="flow" id="b"></div>
+</section>
+
+<div class="q"><b>Which one, A or B?</b> In both, "Just record it" keeps a row with no balance change (for money already counted somewhere else). It's the same choice the trips use.</div>
+</main>
+<script>
+{
+const accts=[
+  ['Cash',[['#3B8A4B','Cash','',' ₱500.00'],['#C08A2D','Baht','',' ฿300']]],
+  ['Debit',[['#1D63B8','RCBC','',' ₱1,200.00'],['#D85A30','Maribank','',' ₱3,400.00'],['#1D63B8','Gcash','•••• 1182',' ₱150.00'],['#7B2FD6','Gcash','•••• 5609',' ₱2,000.00']]],
+  ['Credit',[['#D4537E','Atome','',' ₱800.00']]],
+];
+const list=(pick)=>accts.map(([g,rows])=>`<div class="lbl">${g}</div><div class="grp">${rows.map(([c,n,l,v])=>`<div class="row${pick===n+l?' on':''}"><i style="background:${c}"></i><div>${n}${l?`<small>${l}</small>`:''}</div><span class="v">${v}</span></div>`).join('')}</div>`).join('');
+const card=(o)=>`<div class="card"><div class="top"><div><div class="nm">${o.n}</div><div class="mt">${o.d}${o.acc?' · '+o.acc:''}</div></div><span class="am">−${o.amt}</span></div>
+${o.showAcc?`<div class="kv"><span>Account</span><span class="${o.acc?'':'miss'}">${o.acc||'Pick one ›'}</span></div>`:''}
+<div class="kv"><span>Category</span><span>${o.cat}</span></div>
+<div class="why">${o.acc?'Added by Claude':'Added by Claude, no account picked'}</div>
+<div class="btns"><span class="btn go ${o.off?'off':''} ${o.tapGo?'tapped':''}">Looks right</span><span class="btn ch">Change</span></div></div>`;
+const head=`<div class="bar"><span class="lk">‹ Transactions</span><span class="lk"><b>Approve all</b></span></div><div class="title">To review</div><div class="intro">Check new spending. One tap if it's right.</div>`;
+const r1={n:'Send Money',d:'Dec 9',amt:'₱747.00',cat:'Food'};
+const r2={n:'Tap to Pay',d:'Dec 8',amt:'₱110.00',cat:'Food',acc:'Gcash •••• 5609'};
+const sheet=(sub,pick)=>`<div class="dim"></div><div class="sheet"><div class="grab"></div><div class="sh">Which account?</div><div class="ss">${sub}</div>${list(pick)}<div class="just"><b>Just record it</b><small>No account, no balance change</small></div></div>`;
+const ph=(t,inner)=>`<div class="step"><h3>${t}</h3><div class="ph">${inner}</div></div>`;
+document.getElementById('a').innerHTML=[
+  ph('1. Tap Looks right on Send Money',head+card({...r1,tapGo:1})+card(r2)),
+  ph('2. The account list rises',head+card(r1)+sheet('Send Money · −₱747.00 · Dec 9','Gcash•••• 5609')),
+  ph('3. Picked: confirmed, balance updated',head+card(r2)+`<div class="toast"><b>Done.</b> Send Money is on Gcash •••• 5609. ₱2,000.00 → ₱1,253.00</div>`),
+].join('');
+document.getElementById('b').innerHTML=[
+  ph('1. The missing account shows on the card',head+card({...r1,showAcc:1,off:1})+card({...r2,showAcc:1})),
+  ph('2. Tap Pick one: the same list',head+card({...r1,showAcc:1,off:1})+sheet('Send Money · −₱747.00 · Dec 9','Gcash•••• 5609')),
+  ph('3. Picked, then Looks right',head+card({...r1,showAcc:1,acc:'Gcash •••• 5609',tapGo:1})+card({...r2,showAcc:1})),
+].join('');
+}
+</script>
+</body>
+</html>
