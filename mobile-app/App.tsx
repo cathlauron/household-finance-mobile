@@ -35,6 +35,7 @@ import { GuestSetup, emptyGuestSetup, loadGuestSetup, saveGuestSetup, clearGuest
 import BusyOverlay, { paintBusy } from './src/components/BusyOverlay';
 import { textSizeLoaded } from './src/textSize';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { noteScreen } from './src/health/health';
 import * as Notifications from 'expo-notifications';
 import { setQuietDay } from './src/checkInStore';
 import { navigationRef } from './src/navigation/navigationRef';
@@ -775,6 +776,7 @@ function AppContent() {
 
   function handleNavReady() {
     lastRouteNameRef.current = navigationRef.getCurrentRoute()?.name ?? null;
+    noteScreen(lastRouteNameRef.current);
     flushPendingDeepLink();
   }
 
@@ -783,6 +785,7 @@ function AppContent() {
   // blows them right. Opening Settings is a small gust; other pages and sheets none.
   function handleNavStateChange() {
     const name = navigationRef.getCurrentRoute()?.name ?? null;
+    noteScreen(name);
     const prevName = lastRouteNameRef.current;
     // Version 2.2 (Cath): a row left open on swipe-to-delete closes when the screen changes.
     if (name !== prevName) closeOpenSwipeRows();
@@ -957,6 +960,8 @@ function AppContent() {
         <NavigationContainer
           ref={navigationRef}
           theme={NAV_THEME}
+          onReady={() => noteScreen(navigationRef.getCurrentRoute()?.name)}
+          onStateChange={() => noteScreen(navigationRef.getCurrentRoute()?.name)}
         >
           <RootStack
             username=""

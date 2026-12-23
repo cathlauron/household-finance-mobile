@@ -10,14 +10,18 @@
 // small. Every screen imports TouchableOpacity from here instead of from 'react-native'.
 import React, { forwardRef } from 'react';
 import { TouchableOpacity as RNTouchableOpacity } from 'react-native';
-import type { TouchableOpacityProps, View } from 'react-native';
+import type { GestureResponderEvent, TouchableOpacityProps, View } from 'react-native';
+import { timedTap } from '../health/health';
 
 const PRESSED_OPACITY = 0.85;
 
 export type { TouchableOpacityProps };
 
 export const TouchableOpacity = forwardRef<View, TouchableOpacityProps>(function Tap(props, ref) {
-  return <RNTouchableOpacity ref={ref} {...props} activeOpacity={props.activeOpacity === 1 ? 1 : PRESSED_OPACITY} />;
+  // 2026-12-23: times the tap for the app health reports. Nothing is redrawn for it.
+  const { onPress, testID, accessibilityLabel } = props;
+  const press = onPress ? (e: GestureResponderEvent) => timedTap(testID, accessibilityLabel, onPress, e) : onPress;
+  return <RNTouchableOpacity ref={ref} {...props} onPress={press} activeOpacity={props.activeOpacity === 1 ? 1 : PRESSED_OPACITY} />;
 });
 
 export default TouchableOpacity;

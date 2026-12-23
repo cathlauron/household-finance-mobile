@@ -22,7 +22,9 @@ before(async () => {
     if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(root, 'index.html');
     res.end(fs.readFileSync(p));
   }).listen(0);
-  browser = await chromium.launch();
+  // The browser already on the computer when Playwright's own copy isn't there (Claude's workspace).
+  const own = '/opt/pw-browsers/chromium';
+  browser = await chromium.launch(!fs.existsSync(chromium.executablePath()) && fs.existsSync(own) ? { executablePath: own } : {});
 });
 after(async () => {
   await browser?.close();
@@ -35,7 +37,8 @@ async function freshApp() {
   const logs = [];
   const errors = [];
   page.on('console', (m) => { if (m.text().startsWith('[flow:')) logs.push(m.text().trim()); });
-  page.on('pageerror', (e) => { if (!/getLastNotificationResponse/.test(e.message)) errors.push(e.message); });
+  page.on('pageerror', (e) => { // Web only, never on a phone (BUG-CHECK-BROWSER.md).
+  if (!/getLastNotificationResponse|jsQR/.test(e.message)) errors.push(e.message); });
   // Today's rate comes from the internet: answered here, so the test never depends on it.
   await page.route('**/open.er-api.com/**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ result: 'success', rates: { PHP: 1.75 } }) }));
   await page.addInitScript(() => { try { localStorage.setItem('colorModePreference', 'light'); } catch {} });
@@ -188,7 +191,7 @@ test('Withdraw baht: a rate is suggested, a baht wallet is made, and spending is
   await app.page.waitForTimeout(1200);
   assert.match(await app.body(), /Street food/);
   // Back home with baht left over: change 500 back to pesos.
-  await app.page.getByText('November', { exact: true }).first().click();
+  await app.page.getByText(month, { exact: true }).first().click();
   await app.text('Done').click();
   await app.page.waitForTimeout(1200);
   await app.openMoveMoney('Cash .THB.', null); // from its own card, so From is already that wallet
@@ -217,5 +220,24 @@ test('Withdraw baht: a rate is suggested, a baht wallet is made, and spending is
   assert.match(await app.body(), /฿1,350 → ฿1,300/); // its Balance updates, in baht
   if (process.env.E2E_SHOTS) await app.page.screenshot({ path: process.env.E2E_SHOTS + '/wallet-after-edit.png', fullPage: true });
   assert.deepEqual(app.errors, []);
+  await app.page.close();
+});
+
+// App health reports (Cath, 2026-12-23): on a slow phone the app notes its own lag, with the screen
+// and the button, and nothing from the household.
+test('Lag is noted by the app itself, without names or amounts', async () => {
+  const app = await freshApp();
+  const slow = await app.page.context().newCDPSession(app.page);
+  await slow.send('Emulation.setCPUThrottlingRate', { rate: 12 });
+  await app.openTransactionForm();
+  await app.id('txn-label-input').fill('Secret Shop');
+  await app.id('txn-cancel').click();
+  await app.page.waitForTimeout(6000);
+  const rows = JSON.parse(await app.page.evaluate(() => localStorage.getItem('health:rows') || '[]'));
+  if (process.env.E2E_SHOTS) console.log(JSON.stringify(rows, null, 1));
+  assert.ok(rows.some((r) => r.kind === 'slowTap' || r.kind === 'freeze'), 'the lag was noted');
+  assert.ok(rows.every((r) => r.screen !== 'Opening'), 'with the screen it happened on');
+  const text = JSON.stringify(rows);
+  for (const secret of ['Secret Shop', 'Cath', 'Maribank', 'GCash']) assert.ok(!text.includes(secret), `kept "${secret}"`);
   await app.page.close();
 });

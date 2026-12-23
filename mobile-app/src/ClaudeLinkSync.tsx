@@ -5,6 +5,7 @@ import { buildClaudeSummary } from './claudeSummary';
 import { applyQueue } from './claudeQueue';
 import { claudeLinkOn, currentUid, deleteClaudeQueueEntries, onClaudeLinkChange, readClaudeQueue, writeClaudeSummary } from './claudeLink';
 import { trace } from './trace';
+import { currentHealth } from './health/health';
 
 // Claude connector (Cath, 2026-11-28): while it's switched on, shares the summary a moment after
 // the household changes, and adds what Claude queued when the app opens or comes back.
@@ -46,7 +47,8 @@ export default function ClaudeLinkSync() {
     const t = setTimeout(() => {
       const uid = currentUid();
       if (!uid) return;
-      const summary = buildClaudeSummary(model);
+      // 2026-12-23: with it go the app health reports (slow, froze, errors; no amounts or names).
+      const summary = { ...buildClaudeSummary(model), appHealth: currentHealth() };
       const text = JSON.stringify(summary);
       if (text === lastSent.current) return;
       writeClaudeSummary(uid, summary)

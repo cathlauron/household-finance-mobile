@@ -561,3 +561,9 @@ category names come with the next build.
 3. Open the app: the rows are under To review, each tagged "Added by Claude".
 4. Bebi does the same from Bebi's own Claude, with Bebi's own link: they land on Bebi's phone.
 5. (Next build) Send a row that's already in the app: it says "maybe already logged".
+
+## 41. The app reports its own lag and bugs (2026-12-23). Needs the next build.
+1. Settings › Backup & Data › Connect to Claude is on (on each phone that should report).
+2. Use the app as usual for a few days. Nothing looks different and nothing should feel slower.
+3. Ask Claude "what problems did the app report?": it lists the screen, the button, how long and
+   how often, with no amounts or names.

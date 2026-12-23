@@ -443,3 +443,9 @@ Area: everything new since 3.8.0 (fx.ts, borrowed.ts, backDated.ts, accountTrail
 ## 2026-12-08: households split apart (Cath: "I am no longer in Casimir's household")
 - H-99 fixed (B-129, Cath's yes 2026-12-08): cache-only snapshots never unlink; a "permission denied" is checked with the server (fresh token) first; leaving now says so in a pop-up. Opening the app on a refused/unconfirmed read opens the phone's copy, still linked (H-03), instead of a personal profile for that session.
 - Still possible by design: the owner removing someone, or the last other member leaving, unlinks (now with a pop-up).
+
+## 2026-12-23: the app reports its own lag and bugs (Cath: "install something inside the app that could give you this report")
+- H-76 (lag on her phone, cause not found): stops waiting for Cath to describe it. The app now notes slow taps (0.3 s and up), freezes (0.4 s and up), errors and closing by itself, with the screen and the button (`src/health/`). Shared inside the Claude summary while Connect to Claude is on; read with get_finance_summary (appHealth), or get_app_issues once the connector is deployed again. Next: read the reports after a few days of use, fix the worst first.
+- Not seen by it: stutter in a slide or fade while the app's own code is free (that runs on the phone's drawing thread), and the reason behind a crash on phones older than Android 11.
+- Click-through tests repaired: they needed a browser version that isn't here, counted a blocked web-only scanner script as an error, and one looked for "November". No check loosened.
+- Sweep: data, sync, encryption and Firestore rules untouched (the report sits inside the summary the rules already allow); no new motion; privacy checks in tests/healthLog.test.mjs, __tests__/AppHealth.test.tsx and the browser test "Lag is noted by the app itself".

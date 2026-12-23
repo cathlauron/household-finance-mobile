@@ -10,6 +10,7 @@ import { db, auth } from './firebase';
 import { withTimeout } from './DataContext';
 import type { ClaudeSummary } from './claudeSummary';
 import type { QueueEntry } from './claudeQueue';
+import type { HealthReport } from './health/healthLog';
 
 const storeKey = (username: string) => `claudeLink:on:${username}`;
 const listeners = new Set<() => void>();
@@ -42,7 +43,7 @@ export async function setClaudeLinkOn(username: string, on: boolean): Promise<vo
   listeners.forEach((fn) => fn());
 }
 
-export async function writeClaudeSummary(uid: string, summary: ClaudeSummary): Promise<void> {
+export async function writeClaudeSummary(uid: string, summary: ClaudeSummary & { appHealth?: HealthReport }): Promise<void> {
   await withTimeout(
     setDoc(doc(db, 'claudeLinks', uid), { summary, updatedAt: Date.now(), v: summary.v }),
     8000,

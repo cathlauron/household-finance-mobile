@@ -54,7 +54,7 @@ export default function ClaudeLinkSettings() {
     }
     Alert.alert(
       'Share totals with Claude?',
-      'Your account balances, this month\'s totals, category budgets, Left to Spend and what is due before payday are saved online WITHOUT the password lock, so Claude can read them. Transactions, notes and photos stay locked. Claude can add entries; you check each one under To review.',
+      'Your account balances, this month\'s totals, category budgets, Left to Spend and what is due before payday are saved online WITHOUT the password lock, so Claude can read them. So are reports of the app being slow, showing an error or closing by itself: which screen, which button and how long, never amounts or names. Transactions, notes and photos stay locked. Claude can add entries; you check each one under To review.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Share', onPress: () => change(true) },
@@ -66,7 +66,7 @@ export default function ClaudeLinkSettings() {
     <SettingsGroup
       label="Claude"
       plain
-      footer={msg || (on ? 'Claude sees your totals and can add entries. Anything it adds shows under To review.' : 'Let Claude see your totals to help with budgeting, and add entries for you.')}
+      footer={msg || (on ? 'Claude sees your totals and when the app is slow or breaks, and can add entries. Anything it adds shows under To review.' : 'Let Claude see your totals to help with budgeting, and add entries for you.')}
     >
       <PlainRow
         title="Connect to Claude"
