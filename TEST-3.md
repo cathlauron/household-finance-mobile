@@ -567,3 +567,9 @@ category names come with the next build.
 2. Use the app as usual for a few days. Nothing looks different and nothing should feel slower.
 3. Ask Claude "what problems did the app report?": it lists the screen, the button, how long and
    how often, with no amounts or names.
+
+## 42. To-Pay is quicker (2026-12-23). Needs your phone, on 3.12 with the update.
+1. To-Pay: tap Bills, Debts, Loans back and forth, then swipe between them. It follows your finger with no wait.
+2. Go Home, To-Pay, Home, To-Pay with the bottom buttons. It opens without a pause.
+3. Add a bill: it still slides in and lights up for a moment. Pay one: the list and total change right away.
+4. Look around: open Savings, Groceries and Events. Each opens straight to its page.

@@ -4,7 +4,7 @@ import { redUnlessZero, toneUnlessZero } from '../moneyColor';
 import { useToday } from '../useToday';
 import ErrorNote from '../components/ErrorNote';
 import { notSaved, alertDidntWork } from '../messages';
-import { useArrival } from '../useArrival';
+import { useArrivalWatch } from '../useArrival';
 import { useSingleForm } from '../singleForm';
 import { loanPaymentToPlace, placeLoanPayment } from '../loanSchedule';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
@@ -107,7 +107,7 @@ type LoansScreenProps = {
   openLoanNonce?: number;
 };
 
-export default function LoansScreen({ openLoanId, openLoanNonce, onOpenHandled, formOnly, onFormClosed, addCarry, onAdded }: LoansScreenProps = {}) {
+function LoansScreen({ openLoanId, openLoanNonce, onOpenHandled, formOnly, onFormClosed, addCarry, onAdded }: LoansScreenProps = {}) {
   // H-09 (2026-10-22): redraw when the date changes, so Overdue and due dates are
   // right the morning after the app was left open.
   useToday();
@@ -141,7 +141,7 @@ export default function LoansScreen({ openLoanId, openLoanNonce, onOpenHandled, 
   const { colors } = useTheme();
   const { model, saveModel, getModel } = useData();
   // Version 2.2 (approved P4): a just-added loan slides in and glows.
-  const arrived = useArrival(React.useMemo(() => (model?.loans || []).map((l) => l.id), [model?.loans]), formOnly ? undefined : 'loans');
+  const { arrived, watch } = useArrivalWatch(React.useMemo(() => (model?.loans || []).map((l) => l.id), [model?.loans]), formOnly ? undefined : 'loans');
   const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -619,6 +619,7 @@ export default function LoansScreen({ openLoanId, openLoanNonce, onOpenHandled, 
     <SafeAreaView style={styles.container}>
       {!formOnly && (
       <PullToRefreshScrollView contentContainerStyle={styles.scrollContent}>
+        {watch}
         <View style={[styles.group, styles.summaryRow]}>
           <GradientFill match={[styles.group, styles.summaryRow]} />
           <View style={styles.summaryCell}>
@@ -885,6 +886,10 @@ export default function LoansScreen({ openLoanId, openLoanNonce, onOpenHandled, 
     </SafeAreaView>
   );
 }
+
+// 2026-12-23 (Cath: To-Pay lags): redrawn only when something it shows changed. Before, every
+// switch between Bills, Debts and Loans, and every move to another tab, redrew all three lists.
+export default React.memo(LoansScreen);
 
 function makeStyles(colors: any) {
   return StyleSheet.create({

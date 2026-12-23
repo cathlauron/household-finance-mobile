@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { InteractionManager, LayoutChangeEvent, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { InteractionManager, LayoutChangeEvent, StyleProp, StyleSheet, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { cancelAnimation, Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import SegmentedControl from './SegmentedControl';
@@ -76,9 +76,16 @@ export default function SlidingPages<T extends string>({
   const pos = useSharedValue(index);
   const startPos = useSharedValue(index);
   const ignoring = useSharedValue(false);
-  const widthSV = useSharedValue(0);
+  // 2026-12-23 (Cath: lag, and moving between screens): the pages used to be drawn once before
+  // their width was known and then built all over again once it was, so every page like this
+  // (To-Pay, Savings, Groceries...) opened at double the work. Now they are only built once: a
+  // full-width page starts from the screen's width, and one inside a page (inline) keeps its
+  // place while it is measured.
+  const screenWidth = useWindowDimensions().width;
+  const firstWidth = inline ? 0 : screenWidth;
+  const widthSV = useSharedValue(firstWidth);
   const reduceSV = useSharedValue(reduce);
-  const [width, setWidth] = useState(0);
+  const [width, setWidth] = useState(firstWidth);
   const heights = useSharedValue<number[]>(options.map(() => 0));
   const [warm, setWarm] = useState(false);
   const visited = useRef(new Set<number>([index]));
@@ -255,7 +262,8 @@ export default function SlidingPages<T extends string>({
   const onLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
     // Travel's page area reports its size on every frame while its height glides.
-    if (w === widthSV.value) return;
+    // 0 = covered by another page: it comes back the same size, so nothing is redrawn.
+    if (w === 0 || w === widthSV.value) return;
     widthSV.value = w;
     setWidth(w);
   };
@@ -267,7 +275,7 @@ export default function SlidingPages<T extends string>({
       <View
         key={opt.id}
         testID={testID ? `${testID}-page-${opt.id}` : undefined}
-        style={[inline ? styles.pageInline : styles.page, width > 0 && { width }]}
+        style={[inline ? styles.pageInline : styles.page, { width: width > 0 ? width : '100%' }]}
         onLayout={measurePage(k)}
         accessibilityElementsHidden={!active}
         importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
@@ -307,12 +315,10 @@ export default function SlidingPages<T extends string>({
             {...holdForSubPages}
             collapsable={false}
           >
-            {width > 0 ? (
-              <Reanimated.View style={[inline ? styles.stripInline : styles.strip, { width: width * count }, stripStyle]}>{pages}</Reanimated.View>
-            ) : (
-              // Not measured yet (its first moment on screen): just the page that's showing.
-              pages[index]
-            )}
+            <Reanimated.View style={[inline ? styles.stripInline : styles.strip, { width: width > 0 ? width * count : '100%' }, stripStyle]}>
+              {/* Not measured yet (its first moment on screen): just the page that's showing. */}
+              {width > 0 ? pages : [pages[index]]}
+            </Reanimated.View>
           </Reanimated.View>
         </GestureDetector>
       </SwipeTabsContext.Provider>

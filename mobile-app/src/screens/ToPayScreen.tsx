@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { View, StyleSheet, SafeAreaView } from 'react-native';
 import { useTheme } from '../ThemeContext';
 import SlidingPages from '../components/SlidingPages';
@@ -32,12 +32,16 @@ interface ToPayScreenProps {
   initialOpenBillId?: string;
 }
 
-export default function ToPayScreen({ initialOpenBillId }: ToPayScreenProps) {
+function ToPayScreen({ initialOpenBillId }: ToPayScreenProps) {
   const { colors } = useTheme();
   const [activeSubTab, setActiveSubTab] = useStickyState<SubTab>('toPay.sub', 'bills');
   const [swipeOpenRequest, setSwipeOpenRequest] = useState<OpenBillRequest | null>(null);
   const [swipeOpenDebtRequest, setSwipeOpenDebtRequest] = useState<OpenDebtRequest | null>(null);
   const [swipeOpenLoanRequest, setSwipeOpenLoanRequest] = useState<OpenLoanRequest | null>(null);
+
+  // Made once, so the lists aren't redrawn just because these were made again.
+  const debtOpened = useCallback(() => setSwipeOpenDebtRequest(null), []);
+  const loanOpened = useCallback(() => setSwipeOpenLoanRequest(null), []);
 
   // B.14: a subscription-reminder deep-link always means "open the Bills
   // sub-tab", regardless of whichever sub-tab was last active.
@@ -119,13 +123,13 @@ export default function ToPayScreen({ initialOpenBillId }: ToPayScreenProps) {
             <DebtsScreen
               openDebtId={swipeOpenDebtRequest ? swipeOpenDebtRequest.debtId : undefined}
               openDebtNonce={swipeOpenDebtRequest ? swipeOpenDebtRequest.nonce : undefined}
-              onOpenHandled={() => setSwipeOpenDebtRequest(null)}
+              onOpenHandled={debtOpened}
             />
           ) : (
             <LoansScreen
               openLoanId={swipeOpenLoanRequest ? swipeOpenLoanRequest.loanId : undefined}
               openLoanNonce={swipeOpenLoanRequest ? swipeOpenLoanRequest.nonce : undefined}
-              onOpenHandled={() => setSwipeOpenLoanRequest(null)}
+              onOpenHandled={loanOpened}
             />
           )
         }
@@ -133,6 +137,10 @@ export default function ToPayScreen({ initialOpenBillId }: ToPayScreenProps) {
     </SafeAreaView>
   );
 }
+// 2026-12-23 (Cath: To-Pay lags): redrawn only when something it shows changed. Before, every
+// switch between Bills, Debts and Loans, and every move to another tab, redrew all three lists.
+export default React.memo(ToPayScreen);
+
 function makeStyles(colors: any) {
   return StyleSheet.create({
     container: {

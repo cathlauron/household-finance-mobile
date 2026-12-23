@@ -180,3 +180,7 @@ Screens: the transaction form (Borrowed, the balance note, kept-form note), Move
 - Left as it is: Money out / Money in / Borrowed changes the fields without a fade, as that switch always has (the 10-23 fade decision names the + form's Bill / Debt / Loan switch). Ask Cath if she wants it here too.
 - Look: the Accounts form keeps that page's own look (label above each box). The account's page rows use the page's existing row style with one small line added.
 - Needs her phone: how all of these feel; pop-ups opening and closing.
+
+### 2026-12-23: To-Pay lag (B-130)
+- Fixed: switching Bills / Debts / Loans and moving between Home and To-Pay no longer redraws the lists. Pages with sub-pages (To-Pay, Savings, Groceries, Events...) are built once when they open. No motion, speed or curve changed.
+- Needs her phone: how it feels.

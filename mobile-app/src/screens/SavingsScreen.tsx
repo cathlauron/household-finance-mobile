@@ -753,7 +753,7 @@ const suggestedMonthlyIncome = computeMonthlyIncomeBaseline(model.income || []);
                   {calcRow('Essential expenses', efExpensesNum > 0 ? `${formatPeso(efExpensesNum)} / mo` : 'Not set', colors.error, () =>
                     openEdit({ key: 'efMonthlyExpenses', title: 'Essential expenses', kind: 'peso', hint: 'What you need each month for the basics', value: efExpensesNum, suggest: suggestedMonthlyExpenses > 0 ? { label: `From your bills: ${formatPeso(suggestedMonthlyExpenses)}/mo`, value: Math.round(suggestedMonthlyExpenses * 100) / 100 } : undefined })
                   )}
-                  {calcRow('Saved so far', formatPeso(efSavedNow), colors.saving, () =>
+                  {calcRow('Saved so far', formatPeso(efSavedNow), toneUnlessZero(efSavedNow, colors.saving, colors), () =>
                     efPot ? navigation.navigate('PotDetail', { id: efPot.id }) : openEdit({ key: 'efCurrentSavings', title: 'Saved so far', kind: 'peso', hint: 'Start an "Emergency Fund" pot to track this automatically', value: efSavingsNum }),
                     true
                   )}
@@ -777,18 +777,18 @@ const suggestedMonthlyIncome = computeMonthlyIncomeBaseline(model.income || []);
                 </View>
                 <View style={styles.listGroup}>
                   <GradientFill match={styles.listGroup} />
-                  {calcRow('Yearly expenses', !isNaN(fiExpensesNum) ? formatPeso(fiExpensesNum) : 'Not set', colors.error, () =>
+                  {calcRow('Yearly expenses', !isNaN(fiExpensesNum) ? formatPeso(fiExpensesNum) : 'Not set', toneUnlessZero(isNaN(fiExpensesNum) ? 1 : fiExpensesNum, colors.error, colors), () =>
                     openEdit({ key: 'fiAnnualExpenses', title: 'Yearly expenses', kind: 'peso', value: fiExpensesNum, suggest: suggestedAnnualExpenses > 0 ? { label: `From your bills: ${formatPeso(suggestedAnnualExpenses)}/yr`, value: Math.round(suggestedAnnualExpenses * 100) / 100 } : undefined })
                   )}
                   {calcRow('Pension or other income', !isNaN(fiGuaranteedIncomeNum) && fiGuaranteedIncomeNum > 0 ? `${formatPeso(fiGuaranteedIncomeNum)} / yr` : 'None', undefined, () =>
                     openEdit({ key: 'fiGuaranteedAnnualIncome', title: 'Pension or other income', kind: 'peso', hint: 'Yearly income you\'ll get without working (optional)', value: fiGuaranteedIncomeNum }),
                     true
                   )}
-                  {calcRow('Invested now', formatPeso(isNaN(fiSavingsNum) ? 0 : fiSavingsNum), colors.saving, () =>
+                  {calcRow('Invested now', formatPeso(isNaN(fiSavingsNum) ? 0 : fiSavingsNum), toneUnlessZero(fiSavingsNum, colors.saving, colors), () =>
                     openEdit({ key: 'fiCurrentSavings', title: 'Invested now', kind: 'peso', value: fiSavingsNum, suggest: suggestedNetWorth > 0 ? { label: `Your chosen accounts: ${formatPeso(suggestedNetWorth)}`, value: Math.round(suggestedNetWorth * 100) / 100 } : undefined }),
                     true
                   )}
-                  {calcRow('Saving each month', !isNaN(fiMonthlySavingsNum) ? formatPeso(fiMonthlySavingsNum) : 'Not set', colors.saving, () =>
+                  {calcRow('Saving each month', !isNaN(fiMonthlySavingsNum) ? formatPeso(fiMonthlySavingsNum) : 'Not set', toneUnlessZero(isNaN(fiMonthlySavingsNum) ? 1 : fiMonthlySavingsNum, colors.saving, colors), () =>
                     openEdit({ key: 'fiMonthlySavings', title: 'Saving each month', kind: 'peso', value: fiMonthlySavingsNum, suggest: suggestedMonthlySavings > 0 ? { label: `Income minus bills: ${formatPeso(suggestedMonthlySavings)}/mo`, value: Math.round(suggestedMonthlySavings * 100) / 100 } : undefined }),
                     true
                   )}

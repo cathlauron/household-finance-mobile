@@ -3,7 +3,7 @@
 // of a second), and the new row glows pale green for a moment so your eye lands on it.
 // Only for entries added while you're looking: opening a screen or switching months
 // doesn't animate. Nothing moves when the phone is set to remove animations.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createElement, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutAnimation } from 'react-native';
 import { reduceMotionNow } from './reduceMotion';
 import { takeExpectedArrival } from './arrivalFocus';
@@ -71,4 +71,19 @@ export function useArrival(ids: string[], kind?: string): string | null {
   }, []);
 
   return glow;
+}
+
+// 2026-12-23 (Cath: To-Pay lags): a big list that asks "am I showing?" is redrawn, every row,
+// each time you go to it or leave it. Here a tiny piece that draws nothing asks instead, and the
+// list is only redrawn when a row really arrived. Put `watch` anywhere in the list's page.
+const Watch = memo(function ArrivalWatch({ ids, kind, onGlow }: { ids: string[]; kind?: string; onGlow: (id: string | null) => void }) {
+  const glow = useArrival(ids, kind);
+  useEffect(() => {
+    onGlow(glow);
+  }, [glow, onGlow]);
+  return null;
+});
+export function useArrivalWatch(ids: string[], kind?: string) {
+  const [arrived, setArrived] = useState<string | null>(null);
+  return { arrived, watch: createElement(Watch, { ids, kind, onGlow: setArrived }) };
 }
