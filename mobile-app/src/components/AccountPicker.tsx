@@ -126,7 +126,7 @@ function AccountPicker({ model, direction, amount, value, onChange: onChangeRaw,
                 onPress={() => onChange(pm)}
                 accessibilityRole="radio"
                 accessibilityState={{ selected, disabled: blocked && !selected }}
-                accessibilityLabel={`${a.name || GROUP_LABEL[g]}, ${GROUP_LABEL[g]}, ${formatPeso(bal)}${reason ? `, ${reason}` : ''}`}
+                accessibilityLabel={`${a.name || GROUP_LABEL[g]}, ${GROUP_LABEL[g]}, ${a.last4 && g !== 'cash' ? `ending in ${a.last4.split('').join(' ')}, ` : ''}${formatPeso(bal)}${reason ? `, ${reason}` : ''}`}
               >
                 <Ionicons
                   name={selected ? 'radio-button-on' : 'radio-button-off'}
@@ -139,7 +139,7 @@ function AccountPicker({ model, direction, amount, value, onChange: onChangeRaw,
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>{a.name || GROUP_LABEL[g]}</Text>
                   <Text style={[styles.sub, reason ? { color: colors.negative } : null]} numberOfLines={1}>
-                    {reason ? `${GROUP_LABEL[g]} · ${reason}` : GROUP_LABEL[g]}
+                    {[GROUP_LABEL[g], a.last4 && g !== 'cash' ? `•••• ${a.last4}` : null, reason].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
                 <Text style={[styles.balance, { color: bal < 0 ? colors.negative : colors.inkDim }]}>{showMoney(a, bal)}</Text>

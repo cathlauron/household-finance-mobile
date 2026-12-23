@@ -573,3 +573,10 @@ category names come with the next build.
 2. Go Home, To-Pay, Home, To-Pay with the bottom buttons. It opens without a pause.
 3. Add a bill: it still slides in and lights up for a moment. Pay one: the list and total change right away.
 4. Look around: open Savings, Groceries and Events. Each opens straight to its page.
+
+## 43. Quicker opening, Calendar, To review (2026-12-23). Needs 3.13 on both phones.
+1. Install over the old app (do not uninstall). Same lock and password; everything is still there.
+2. Close the app fully and open it five times. Home shows without freezing.
+3. Add a small transaction on one phone: it shows on the other. Then the other way round.
+4. Calendar: tap the year. Today's number lines up with its row. Open a month, swipe months, tap days.
+5. To review, on a row Claude added with no account: "Looks right" asks which account; pick one and it is accepted. "Approve all" leaves rows with no account.

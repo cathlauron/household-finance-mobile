@@ -16,5 +16,18 @@ class FFCryptoModule : Module() {
       val key = Pbkdf2.hmacSha256(password, salt, iterations, keyLength)
       Base64.encodeToString(key, Base64.NO_WRAP)
     }
+
+    // 2026-12-23 (B-132): locking and unlocking the data itself (see Aes.java).
+    Function("aesEncrypt") { text: String, keyBase64: String, ivBase64: String ->
+      Base64.encodeToString(Aes.encrypt(text, bytes(keyBase64), bytes(ivBase64)), Base64.NO_WRAP)
+    }
+    Function("aesDecrypt") { lockedBase64: String, keyBase64: String, ivBase64: String ->
+      Aes.decrypt(bytes(lockedBase64), bytes(keyBase64), bytes(ivBase64))
+    }
+    Function("hmacSha256") { text: String, keyBase64: String ->
+      Base64.encodeToString(Aes.hmacSha256(text, bytes(keyBase64)), Base64.NO_WRAP)
+    }
   }
+
+  private fun bytes(base64: String): ByteArray = Base64.decode(base64, Base64.DEFAULT)
 }

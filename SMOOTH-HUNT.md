@@ -184,3 +184,8 @@ Screens: the transaction form (Borrowed, the balance note, kept-form note), Move
 ### 2026-12-23: To-Pay lag (B-130)
 - Fixed: switching Bills / Debts / Loans and moving between Home and To-Pay no longer redraws the lists. Pages with sub-pages (To-Pay, Savings, Groceries, Events...) are built once when they open. No motion, speed or curve changed.
 - Needs her phone: how it feels.
+
+### 2026-12-23: Calendar, To review (3.13)
+- Fixed: today's number in the year view sits on its row at every text size (B-133); months no longer redraw on each sync (B-134). No motion, speed or curve changed.
+- To review's account list is the shared BottomSheet and AccountPicker.
+- Needs her phone: how opening the app and the Calendar feel.

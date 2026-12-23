@@ -1,4 +1,5 @@
-import CryptoJS from 'crypto-js';
+import type CryptoJS from 'crypto-js';
+import { lockText, unlockText } from './cipherCore';
 
 // Settings > Backup & Data > Save a backup (H-05, 2026-10-22, Cath chose "lock it with my
 // password"). The backup file used to be every money detail in plain text, left in the
@@ -24,14 +25,13 @@ export type BackupFile = {
 };
 
 export function makeBackupText(model: unknown, key: CryptoJS.lib.WordArray, saltHex: string, ivHex: string, now = new Date()): string {
-  const encrypted = CryptoJS.AES.encrypt(JSON.stringify(model), key, { iv: CryptoJS.enc.Hex.parse(ivHex) });
   const file: BackupFile = {
     kind: BACKUP_KIND,
     format: BACKUP_FORMAT,
     createdAt: now.toISOString(),
     salt: saltHex,
     rounds: BACKUP_ROUNDS,
-    data: `${ivHex}:${encrypted.toString()}`,
+    data: `${ivHex}:${lockText(JSON.stringify(model), key, ivHex)}`,
   };
   return JSON.stringify(file);
 }
@@ -45,7 +45,7 @@ export function readBackupText<T>(text: string, deriveKey: (password: string, sa
   }
   const [ivHex, ciphertext] = file.data.split(':');
   const key = deriveKey(password, file.salt, file.rounds ?? BACKUP_ROUNDS);
-  const json = CryptoJS.AES.decrypt(ciphertext, key, { iv: CryptoJS.enc.Hex.parse(ivHex) }).toString(CryptoJS.enc.Utf8);
+  const json = unlockText(ciphertext, key, ivHex);
   if (!json) throw new Error('Wrong password');
   return JSON.parse(json) as T;
 }
