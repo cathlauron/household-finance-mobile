@@ -11,6 +11,7 @@ import GradientFill from './GradientFill';
 import { useTheme } from '../ThemeContext';
 import { radii, spacing } from '../tokens';
 import { hapticLight, hapticMedium } from '../haptics';
+import { timedTap } from '../health/health';
 
 type Props = {
   label: string;
@@ -70,7 +71,7 @@ export default function Button({
         lastPressAt.current = now;
         if (isPrimary) hapticLight();
         if (isSolidDanger) hapticMedium();
-        onPress();
+        timedTap(testID, accessibilityLabel ?? label, onPress);
       }}
       disabled={inactive}
       accessibilityRole="button"

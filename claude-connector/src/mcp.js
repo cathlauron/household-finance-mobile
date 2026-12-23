@@ -63,7 +63,7 @@ export const TOOLS = [
   {
     name: 'get_app_issues',
     description:
-      'Finance Flow crash and error reports from Sentry: the newest unresolved problems, how often each happened and when last seen. Use it to look for bugs, crashes and slow screens.',
+      'Finance Flow problem reports from the app: slow taps, freezes, errors and the app closing by itself, with the screen, the button, how long and how often. No amounts or names. Use it to look for bugs, crashes and slow screens.',
     inputSchema: { type: 'object', properties: { limit: { type: 'number', description: 'How many (1-25, default 10).' } }, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },
@@ -189,7 +189,14 @@ export function makeTools({ store, uid, who = '', others = [], sentry, fetchImpl
       return textResult({ removed: id });
     },
     async get_app_issues(args) {
-      if (!sentry || !sentry.token || !sentry.org || !sentry.project) return textResult('Sentry is not set up for this connector yet (SENTRY_TOKEN, SENTRY_ORG, SENTRY_PROJECT).', true);
+      // 2026-12-23 (Cath): the app sends its own reports with the summary; Sentry is optional.
+      if (!sentry || !sentry.token || !sentry.org || !sentry.project) {
+        const doc = await store.get(linkPath);
+        const health = doc && doc.summary && doc.summary.appHealth;
+        if (!health) return textResult('No app reports yet. They need Connect to Claude on and app version 3.12 or newer, opened once while online.', true);
+        const max = Math.max(1, Math.min(25, Math.round((args && args.limit) || 10)));
+        return textResult({ appVersion: health.app, reports: (health.rows || []).slice(0, max) });
+      }
       const limit = Math.max(1, Math.min(25, Math.round((args && args.limit) || 10)));
       const url = `https://${sentry.host || 'sentry.io'}/api/0/projects/${encodeURIComponent(sentry.org)}/${encodeURIComponent(sentry.project)}/issues/?query=is:unresolved&sort=date&limit=${limit}`;
       const res = await fetchImpl(url, { headers: { authorization: `Bearer ${sentry.token}` } });

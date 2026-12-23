@@ -1622,3 +1622,6 @@ design system "Finance Flow" https://claude.ai/artifact/CHvvSdWHaX5qkmDvSE3BVZ,
 
 ### 2026-12-10: Either phone picks up Claude rows (Cath's yes on the card)
 - Connector only, no app build or rules change: CONNECTOR_SHARE groups uids; each row is written with the same id to every member's queue whose Connect to Claude is on. The app's transaction id comes from the queue id, so it's added once; a 2-minute cron (and list_pending) removes the copies once one phone picked it up. Cancel removes every copy. 15 connector checks (3 new, red on old code).
+
+### 2026-12-23: The app reports its own lag and bugs
+- Cath picked a private reporter built into the app over Sentry (card, 2026-12-23). Built: `src/health/`, `modules/ff-exitinfo` (Android's own list of why the app closed), shared in the Claude summary as `appHealth`. Connector: get_app_issues falls back to it (needs a deploy; not needed to read the reports). Click-through tests repaired (5 pass). Needs an EAS build (new native module). Sentry stays off.

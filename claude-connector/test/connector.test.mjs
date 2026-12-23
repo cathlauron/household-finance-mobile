@@ -153,6 +153,21 @@ test('get_app_issues reads unresolved Sentry issues', async () => {
   assert.equal(none.body.result.isError, true);
 });
 
+test('get_app_issues without Sentry reads the reports the app sent (Cath, 2026-12-23)', async () => {
+  const rows = [{ kind: 'slowTap', screen: 'Savings', tap: 'pots-add', times: 3, worstMs: 900 }, { kind: 'freeze', screen: 'Home', tap: '', times: 1, worstMs: 500 }];
+  const store = fakeStore({ 'claudeLinks/uidB': { summary: { appHealth: { app: '3.12.0', rows } }, updatedAt: Date.now(), v: 1 } });
+  const secret = 'd'.repeat(40);
+  const ask = async () => {
+    const res = await makeHandler({ store })(new Request(`https://x/mcp/${secret}`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_app_issues', arguments: { limit: 1 } } }) }), { CONNECTOR_USERS: JSON.stringify({ [secret]: { uid: 'uidB', name: 'Bebi' } }) });
+    return (await res.json()).result;
+  };
+  const got = JSON.parse((await ask()).content[0].text);
+  assert.equal(got.appVersion, '3.12.0');
+  assert.deepEqual(got.reports, [rows[0]]);
+  delete store.docs['claudeLinks/uidB'].summary.appHealth;
+  assert.equal((await ask()).isError, true);
+});
+
 test('checkEntry: today is Philippine time', () => {
   assert.equal(todayIn(8, new Date('2026-11-28T17:00:00Z')), '2026-11-29');
   assert.equal(checkEntry({ label: 'x', amount: 1 }, '2026-11-29').entry.date, '2026-11-29');
