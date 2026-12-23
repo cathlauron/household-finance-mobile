@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import { isV2Payload, openV2, sealV2 } from './envelopeV2';
 import CryptoJS from 'crypto-js';
+import { lockText, unlockText } from './cipherCore';
 import { keyDeriver } from './fastCrypto';
 import { saltParts } from './passwordRounds';
 
@@ -42,10 +43,7 @@ export function deriveKey(password: string, salt: string): CryptoJS.lib.WordArra
 export async function encryptJSON(key: CryptoJS.lib.WordArray, data: unknown, opts?: { v2?: boolean }): Promise<string> {
   const ivHex = await randomIVHex();
   if (opts?.v2) return sealV2(key, JSON.stringify(data), ivHex);
-  const iv = CryptoJS.enc.Hex.parse(ivHex);
-  const json = JSON.stringify(data);
-  const encrypted = CryptoJS.AES.encrypt(json, key, { iv });
-  return ivHex + ':' + encrypted.toString();
+  return ivHex + ':' + lockText(JSON.stringify(data), key, ivHex);
 }
 
 // Reverses encryptJSON. Throws if the key is wrong (e.g. incorrect password) — callers
@@ -56,9 +54,7 @@ export function decryptJSON<T>(key: CryptoJS.lib.WordArray, payload: string): T 
   if (isV2Payload(payload)) return JSON.parse(openV2(key, payload));
   const [ivHex, ciphertext] = payload.split(':');
   if (!ivHex || !ciphertext) throw new Error('Malformed encrypted payload');
-  const iv = CryptoJS.enc.Hex.parse(ivHex);
-  const decrypted = CryptoJS.AES.decrypt(ciphertext, key, { iv });
-  const json = decrypted.toString(CryptoJS.enc.Utf8);
+  const json = unlockText(ciphertext, key, ivHex);
   if (!json) throw new Error('Could not decrypt — wrong key or corrupted data');
   return JSON.parse(json);
 }

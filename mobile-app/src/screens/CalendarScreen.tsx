@@ -8,9 +8,11 @@ import { dateHeading, datesFrom } from '../calendarDates';
 import { TouchableOpacity } from '../components/Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/AppText';
+import { useTextScale } from '../textSize';
 import { useTheme } from '../ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
 import { useData } from '../DataContext';
+import type { HouseholdModel } from '../types';
 import { computeRunningBalances, formatPeso, computeMonthEvents, CalendarEvent } from '../balanceProjection';
 import { findNewDay, newEventIndex, withEverythingDated } from '../calendarAll';
 import ArrivalGlow from '../components/ArrivalGlow';
@@ -202,6 +204,9 @@ function monthEventsFor(model: any, year: number, month: number): Record<number,
 }
 
 type GridProps = {
+  // Handed in, not read here: a month is redrawn when the data changes, not each time the app
+  // syncs or checks the connection (B-134, Cath 2026-12-23: the Calendar lags).
+  model: HouseholdModel | null;
   year: number;
   month: number;
   mode: 'compact' | 'details';
@@ -303,9 +308,8 @@ function DayMarks({ pop, children }: { pop: boolean; children: React.ReactNode }
   );
 }
 
-const MonthGrid = React.memo(function MonthGrid({ year, month, mode, rowHeight, selectedDay, onDayPress, onGreyPress, poppingDay }: GridProps) {
+export const MonthGrid = React.memo(function MonthGrid({ model, year, month, mode, rowHeight, selectedDay, onDayPress, onGreyPress, poppingDay }: GridProps) {
   const { colors } = useTheme();
-  const { model } = useData();
   const s = useMemo(() => makeStyles(colors), [colors]);
   const events = model ? monthEventsFor(model, year, month) : ({} as Record<number, CalendarEvent[]>);
   const now = new Date();
@@ -355,7 +359,8 @@ const MonthGrid = React.memo(function MonthGrid({ year, month, mode, rowHeight, 
                   <Text style={[s.numText, { color: isToday ? colors.gold : isSel ? colors.ink : weekend ? colors.inkDim : colors.ink }, (isToday || isSel) && { fontWeight: '800' }]}>{d}</Text>
                 </View>
                 {lanes > 0 && !thin && <View style={{ height: lanes * (BAND_H + BAND_GAP) + BAND_GAP - DOTS_GAP }} />}
-                <DayMarks pop={poppingDay === d}>
+                {/* A day with nothing on it (most of them) draws nothing here. */}
+                {evs.length > 0 && <DayMarks pop={poppingDay === d}>
                 {mode === 'details' ? (
                   <View style={s.pills}>
                     {evs.slice(0, pillRoom).map((ev, i) => (
@@ -372,7 +377,7 @@ const MonthGrid = React.memo(function MonthGrid({ year, month, mode, rowHeight, 
                     ))}
                   </View>
                 )}
-                </DayMarks>
+                </DayMarks>}
               </Pressable>
             );
           })}
@@ -384,12 +389,15 @@ const MonthGrid = React.memo(function MonthGrid({ year, month, mode, rowHeight, 
 });
 
 // One small month for the year view. Always 6 weeks tall, so every year is the same height.
-const MiniMonth = React.memo(function MiniMonth({ year, month, onOpen, width }: { year: number; month: number; onOpen: (y: number, m: number) => void; width: number }) {
+export const MiniMonth = React.memo(function MiniMonth({ year, month, onOpen, width }: { year: number; month: number; onOpen: (y: number, m: number) => void; width: number }) {
   const { colors } = useTheme();
   const now = new Date();
   const first = new Date(year, month, 1).getDay();
   const days = new Date(year, month + 1, 0).getDate();
   const cell = Math.floor(width / 7);
+  // B-133: every row is exactly one cell tall, whatever the text size (the app's own scales line
+  // heights too, and the phone's is left out here), so today's number stays on its row.
+  const lineHeight = cell / useTextScale();
   const isThisMonth = year === now.getFullYear() && month === now.getMonth();
   const td = now.getDate();
   const todayAt = isThisMonth ? { d: td, w: Math.floor((td + first - 1) / 7), c: (td + first - 1) % 7 } : null;
@@ -420,14 +428,16 @@ const MiniMonth = React.memo(function MiniMonth({ year, month, onOpen, width }: 
           />
         )}
         {cols.map((col, c) => (
-          <Text key={c} style={{ width: cell, fontSize: 11, lineHeight: cell, letterSpacing: -0.4, textAlign: 'center', fontWeight: '500', color: colors.ink }}>
+          <Text key={c} allowFontScaling={false} style={{ width: cell, fontSize: 11, lineHeight, letterSpacing: -0.4, textAlign: 'center', fontWeight: '500', color: colors.ink }}>
             {col}
           </Text>
         ))}
         {todayAt && (
           <Text
+            testID="year-today"
+            allowFontScaling={false}
             pointerEvents="none"
-            style={{ position: 'absolute', left: todayAt.c * cell, top: todayAt.w * cell, width: cell, fontSize: 11, lineHeight: cell, letterSpacing: -0.4, textAlign: 'center', fontWeight: '700', color: colors.gold }}
+            style={{ position: 'absolute', left: todayAt.c * cell, top: todayAt.w * cell, width: cell, fontSize: 11, lineHeight, letterSpacing: -0.4, textAlign: 'center', fontWeight: '700', color: colors.gold }}
           >
             {todayAt.d}
           </Text>
@@ -830,6 +840,7 @@ export default function CalendarScreen() {
     ({ item }: { item: Page }) => (
       <View style={{ width }}>
         <MonthGrid
+          model={model}
           year={item.year}
           month={item.month}
           mode={gridMode}
@@ -841,16 +852,16 @@ export default function CalendarScreen() {
         />
       </View>
     ),
-    [width, gridMode, onDayPress, onGreyPress, pickY, pickM, pickD, popFor]
+    [model, width, gridMode, onDayPress, onGreyPress, pickY, pickM, pickD, popFor]
   );
   const renderVertical = useCallback(
     ({ item }: { item: Page }) => (
       <View>
         <Text style={s.inlineMonth}>{item.month === 0 ? `${MONTHS[item.month]} ${item.year}` : MONTHS[item.month]}</Text>
-        <MonthGrid year={item.year} month={item.month} mode={gridMode} rowHeight={ROW_SCROLL} selectedDay={item.year === pickY && item.month === pickM ? (pickD as number) : null} onDayPress={onDayPress} onGreyPress={onGreyPress} poppingDay={popFor(item)} />
+        <MonthGrid model={model} year={item.year} month={item.month} mode={gridMode} rowHeight={ROW_SCROLL} selectedDay={item.year === pickY && item.month === pickM ? (pickD as number) : null} onDayPress={onDayPress} onGreyPress={onGreyPress} poppingDay={popFor(item)} />
       </View>
     ),
-    [gridMode, ROW_SCROLL, onDayPress, onGreyPress, pickY, pickM, pickD, popFor, s]
+    [model, gridMode, ROW_SCROLL, onDayPress, onGreyPress, pickY, pickM, pickD, popFor, s]
   );
   const selY = selectedForList?.y;
   const selM = selectedForList?.m;
@@ -859,6 +870,7 @@ export default function CalendarScreen() {
     ({ item }: { item: Page }) => (
       <View style={navMode === 'scroll' ? { height: listPageH } : { width }}>
         <MonthGrid
+          model={model}
           year={item.year}
           month={item.month}
           mode="compact"
@@ -869,7 +881,7 @@ export default function CalendarScreen() {
         />
       </View>
     ),
-    [navMode, listPageH, width, selY, selM, selD, onDayPress, onGreyPress]
+    [model, navMode, listPageH, width, selY, selM, selD, onDayPress, onGreyPress]
   );
   const renderYear = useCallback(
     ({ item }: { item: number }) => <YearBlock year={item} pages={pages} miniW={miniW} onOpen={openMonthFromYear} />,

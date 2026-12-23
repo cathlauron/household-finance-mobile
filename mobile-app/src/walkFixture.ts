@@ -86,6 +86,9 @@ export function walkFixtureModel(): HouseholdModel {
 // Speed tests of To-Pay (2026-12-23): about as many bills, debts and loans as a busy household,
 // each with a year of payments. Only with EXPO_PUBLIC_WALK_BIG=1, so the other checks don't change.
 function bigToPay(m: any) {
+  // To review: one row with no account, one with (H-100).
+  const row = { date: monthDay(0, 1), direction: 'out', owner: 'shared', category: 'Food', needsReview: true };
+  m.manualTransactions.push({ ...row, id: 'rv1', label: 'Send Money', amount: 747, reviewWhy: 'Added by Claude, no account picked' }, { ...row, id: 'rv2', label: 'Tap to Pay', amount: 110, reviewWhy: 'Added by Claude', paymentMethod: { type: 'debit', accountId: 'd1' } });
   for (let i = 0; i < 14; i++) {
     const day = String((i * 2) % 28 + 1);
     const cycles = Array.from({ length: 13 }, (_, k) => {

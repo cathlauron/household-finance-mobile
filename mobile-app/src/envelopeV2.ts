@@ -4,8 +4,10 @@
 // with another key. Both keys come from the existing key, so nothing new is stored.
 // Changing even one letter of saved data makes the check fail and nothing is opened.
 // 3.2 only READS this kind; writing it is switched on once every phone in use runs 3.2+.
-// Only CryptoJS here (no phone modules), so the automatic checks can run it directly.
+// No phone modules here, so the automatic checks can run it directly (cipherCore.ts uses the
+// phone's own encryption when the installed app has it).
 import CryptoJS from 'crypto-js';
+import { hmacHex, lockText, unlockText } from './cipherCore';
 
 export const V2_PREFIX = 'f2:';
 
@@ -14,7 +16,7 @@ function subKey(key: CryptoJS.lib.WordArray, label: string): CryptoJS.lib.WordAr
 }
 
 function check(macKey: CryptoJS.lib.WordArray, ivHex: string, ct: string, aad: string): string {
-  return CryptoJS.HmacSHA256(`${V2_PREFIX}${ivHex}:${ct}|${aad}`, macKey).toString(CryptoJS.enc.Hex);
+  return hmacHex(`${V2_PREFIX}${ivHex}:${ct}|${aad}`, macKey);
 }
 
 // Compares two hex strings without stopping at the first difference.
@@ -34,7 +36,7 @@ export function isV2Payload(payload: string): boolean {
 export function sealV2(key: CryptoJS.lib.WordArray, text: string, ivHex: string, aad = ''): string {
   const encKey = subKey(key, 'ff-enc-v2');
   const macKey = subKey(key, 'ff-mac-v2');
-  const ct = CryptoJS.AES.encrypt(text, encKey, { iv: CryptoJS.enc.Hex.parse(ivHex) }).toString();
+  const ct = lockText(text, encKey, ivHex);
   return `${V2_PREFIX}${ivHex}:${ct}:${check(macKey, ivHex, ct, aad)}`;
 }
 
@@ -45,7 +47,7 @@ export function openV2(key: CryptoJS.lib.WordArray, payload: string, aad = ''): 
   const macKey = subKey(key, 'ff-mac-v2');
   if (!sameHex(check(macKey, ivHex, ct, aad), mac)) throw new Error('Could not decrypt — wrong key or the data was changed');
   const encKey = subKey(key, 'ff-enc-v2');
-  const text = CryptoJS.AES.decrypt(ct, encKey, { iv: CryptoJS.enc.Hex.parse(ivHex) }).toString(CryptoJS.enc.Utf8);
+  const text = unlockText(ct, encKey, ivHex);
   if (!text) throw new Error('Could not decrypt — wrong key or corrupted data');
   return text;
 }
