@@ -4,7 +4,7 @@ import { redUnlessZero } from '../moneyColor';
 import { useToday } from '../useToday';
 import ErrorNote from '../components/ErrorNote';
 import { notSaved, notDeleted, alertNotDeleted } from '../messages';
-import { useArrival } from '../useArrival';
+import { useArrivalWatch } from '../useArrival';
 import { useSingleForm } from '../singleForm';
 import React, { useState, useRef, useEffect } from 'react';
 import { showLeafTick } from '../components/LeafTick';
@@ -68,7 +68,7 @@ type DebtsScreenProps = {
   openDebtNonce?: number;
 };
 
-export default function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFormClosed, addCarry, onAdded }: DebtsScreenProps = {}) {
+function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFormClosed, addCarry, onAdded }: DebtsScreenProps = {}) {
   // H-09 (2026-10-22): redraw when the date changes, so Overdue and due dates are
   // right the morning after the app was left open.
   useToday();
@@ -102,7 +102,7 @@ export default function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, 
   const { colors } = useTheme();
   const { model, saveModel, getModel } = useData();
   // Version 2.2 (approved P4): a just-added debt slides in and glows.
-  const arrived = useArrival(React.useMemo(() => (model?.debts || []).map((d) => d.id), [model?.debts]), formOnly ? undefined : 'debts');
+  const { arrived, watch } = useArrivalWatch(React.useMemo(() => (model?.debts || []).map((d) => d.id), [model?.debts]), formOnly ? undefined : 'debts');
   const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -524,6 +524,7 @@ export default function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, 
     <SafeAreaView style={styles.container}>
       {!formOnly && (
       <PullToRefreshScrollView contentContainerStyle={styles.scrollContent}>
+        {watch}
         <View style={[styles.group, styles.summaryCard]} testID="debts-summary">
           <GradientFill match={[styles.group, styles.summaryCard]} />
           <Text style={styles.balanceBannerLabel}>Still to pay this month</Text>
@@ -697,6 +698,10 @@ export default function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, 
     </SafeAreaView>
   );
 }
+
+// 2026-12-23 (Cath: To-Pay lags): redrawn only when something it shows changed. Before, every
+// switch between Bills, Debts and Loans, and every move to another tab, redrew all three lists.
+export default React.memo(DebtsScreen);
 
 function makeStyles(colors: any) {
   return StyleSheet.create({

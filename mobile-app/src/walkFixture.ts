@@ -79,5 +79,26 @@ export function walkFixtureModel(): HouseholdModel {
   m.recurring = [{ id: 'wr', label: 'Walk gym', amount: 800, direction: 'out', owner: 'shared', frequency: 'yearly', startDate: monthDay(0, 14), nextDate: monthDay(0, 14) }];
   m.travel[0].todos = [{ id: 'wt', text: 'Walk pack', done: false, date: monthDay(0, 14) }];
   m.travel.push({ id: 'trip2', name: 'Cebu', startDate: monthDay(0, 12), endDate: monthDay(0, 17), todos: [], checklist: [] });
+  if (process.env.EXPO_PUBLIC_WALK_BIG === '1') bigToPay(m);
   return m as HouseholdModel;
+}
+
+// Speed tests of To-Pay (2026-12-23): about as many bills, debts and loans as a busy household,
+// each with a year of payments. Only with EXPO_PUBLIC_WALK_BIG=1, so the other checks don't change.
+function bigToPay(m: any) {
+  for (let i = 0; i < 14; i++) {
+    const day = String((i * 2) % 28 + 1);
+    const cycles = Array.from({ length: 13 }, (_, k) => {
+      const back = 12 - k;
+      const due = monthDay(back, Number(day));
+      const paid = back > 0 || i % 3 === 0;
+      return { id: `xb${i}-${k}`, dueDate: due, amountDue: 500 + i * 110, amountPaid: paid ? 500 + i * 110 : '', paidDate: paid ? due : '', notes: '', ...(paid ? { paymentMethod: { type: 'debit', accountId: 'd1' } } : {}) };
+    });
+    m.bills.push({ id: `xb${i}`, name: `Bill ${i + 1}`, category: 'Utilities', recurringType: 'monthly', dueDate: { day }, priority: '', owner: 'shared', notes: '', cycles });
+    m.debts.push({ id: `xd${i}`, creditorOrPerson: `Lender ${i + 1}`, category: i % 2 ? 'Lending app' : 'Family', recurringType: 'monthly', dueDate: { day }, notes: '', owner: 'shared', cycles: cycles.map((c) => ({ ...c, id: `d${c.id}` })) });
+  }
+  for (let i = 0; i < 8; i++) {
+    m.loans.push({ id: `xl${i}`, name: `Loan ${i + 1}`, loanType: 'Cash', totalAmount: 60000, expectedPayment: 2500, owner: 'shared', direction: 'borrowed', recurringType: 'monthly', dueDate: { day: String(i * 3 + 1) },
+      actualPayments: Array.from({ length: 12 }, (_, k) => ({ id: `xl${i}-${k}`, date: monthDay(12 - k, i * 3 + 1), actual: 2500, paymentMethod: { type: 'debit', accountId: 'd1' } })) });
+  }
 }

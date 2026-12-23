@@ -5,7 +5,7 @@ import { redUnlessZero } from '../moneyColor';
 import { useToday } from '../useToday';
 import ErrorNote from '../components/ErrorNote';
 import { notSaved, notDeleted } from '../messages';
-import { useArrival } from '../useArrival';
+import { useArrivalWatch } from '../useArrival';
 import { useSingleForm } from '../singleForm';
 import SegmentedControl from '../components/SegmentedControl';
 import React, { useState, useEffect, useRef } from 'react';
@@ -86,7 +86,7 @@ type BillsScreenProps = {
   openBillNonce?: number;
 };
 
-export default function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFormClosed, addCarry, onAdded }: BillsScreenProps = {}) {
+function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFormClosed, addCarry, onAdded }: BillsScreenProps = {}) {
   // H-09 (2026-10-22): redraw when the date changes, so Overdue and due dates are
   // right the morning after the app was left open.
   useToday();
@@ -120,7 +120,7 @@ export default function BillsScreen({ openBillId, openBillNonce, onOpenHandled, 
   const { colors } = useTheme();
   const { model, saveModel, getModel } = useData();
   // Version 2.2 (approved P4): a just-added bill slides in and glows.
-  const arrived = useArrival(React.useMemo(() => (model?.bills || []).map((b) => b.id), [model?.bills]), formOnly ? undefined : 'bills');
+  const { arrived, watch } = useArrivalWatch(React.useMemo(() => (model?.bills || []).map((b) => b.id), [model?.bills]), formOnly ? undefined : 'bills');
 
   // B.14 fast-follow: auto-open a bill's edit sheet when this screen is
   // reached via the subscription-reminder deep link, or via a swipe-to-
@@ -599,6 +599,7 @@ export default function BillsScreen({ openBillId, openBillNonce, onOpenHandled, 
     <SafeAreaView style={styles.container}>
       {!formOnly && (
       <PullToRefreshScrollView contentContainerStyle={styles.scrollContent}>
+        {watch}
         <View style={[styles.group, styles.summaryCard]}>
           <GradientFill match={[styles.group, styles.summaryCard]} />
           <Text style={styles.balanceBannerLabel}>Still to pay this month</Text>
@@ -842,6 +843,10 @@ export default function BillsScreen({ openBillId, openBillNonce, onOpenHandled, 
     </SafeAreaView>
   );
 }
+
+// 2026-12-23 (Cath: To-Pay lags): redrawn only when something it shows changed. Before, every
+// switch between Bills, Debts and Loans, and every move to another tab, redrew all three lists.
+export default React.memo(BillsScreen);
 
 function makeStyles(colors: any) {
   return StyleSheet.create({
