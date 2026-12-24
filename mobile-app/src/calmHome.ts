@@ -10,6 +10,7 @@
 import type { HouseholdModel } from './types';
 import { getOverdueItems } from './overdue';
 import { currentCycle, isCyclePaid } from './billPayments';
+import { owedView } from './subscriptions';
 import { getNextDueDate } from './recurrence';
 import { loanNextDueDate } from './loanSchedule';
 import { paydaysForSource } from './incomeMonth';
@@ -154,7 +155,7 @@ export function wayText(w: TightWay): string {
 export function highPriorityDue(model: HouseholdModel, untilISO: string): string[] {
   const names: string[] = [];
   const iso = (d: Date | null) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '');
-  for (const r of [...(model.bills || []), ...(model.debts || [])] as any[]) {
+  for (const r of [...(model.bills || []).map(owedView), ...(model.debts || [])] as any[]) {
     if (r.priority !== 'high') continue;
     const c = currentCycle(r);
     if (c && isCyclePaid(c)) continue;

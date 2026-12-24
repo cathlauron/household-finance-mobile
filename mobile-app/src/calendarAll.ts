@@ -1,4 +1,5 @@
 import type { HouseholdModel } from './types';
+import { isCancelled } from './subscriptions';
 import { loanOccurrenceInMonth, type CalendarEvent } from './balanceProjection';
 import { withTripItems } from './tripDue';
 import { eventBudget } from './eventDates';
@@ -106,7 +107,7 @@ export function withEverythingDated(events: Record<number, CalendarEvent[]>, mod
   }
 
   for (const bill of model.bills || []) {
-    if (bill.subscriptionStatus === 'cancelled') continue;
+    if (bill.isSubscription === false || bill.subscriptionStatus === 'cancelled' || isCancelled(bill)) continue;
     add(dayIn(bill.cancelBy, year, month), bill.name || 'Subscription', 'Cancel by', 0, { page: 'Subscriptions' });
   }
   for (const loan of model.loans || []) {

@@ -29,9 +29,11 @@ import { useData } from '../DataContext';
 import { formatPeso, loanOutstandingBalance } from '../balanceProjection';
 import { getNextDueDate, recurringTypeLabel } from '../recurrence';
 import { currentCycle, paidCycles, lastPayment, markPaid, undoLastPayment, isCyclePaid, minimumDue, paysOffDebt, finishDebt, reopenDebt } from '../billPayments';
+import { cancelledSince, isCancelled, restartSubscription, unpaidSince } from '../subscriptions';
 import { accountLabel } from '../transactionActions';
 import { getOverdueItems } from '../overdue';
 import { makeId } from '../utils';
+import { drew } from '../health/steps';
 import { todayISO, dateText } from '../dateUtils';
 import type { ThemeColors } from '../theme';
 import type { Bill, Debt, Loan, HouseholdModel, PaymentMethod, LoanPayment } from '../types';
@@ -73,6 +75,7 @@ function scheduleText(r: { recurringType?: string; dueDate?: Record<string, any>
 const FULLY_PAID_ASK = 'Yes: it stops showing as due. No: the next month stays due. To skip this question, fill in "Pay at least" in Edit.';
 
 export default function PayDetailScreen() {
+  drew('Payment page');
   const { colors } = useTheme();
   const { model, saveModel, getModel } = useData();
   const who = useWho();
@@ -194,8 +197,12 @@ export default function PayDetailScreen() {
   const name = kind === 'bill' ? (rec as Bill).name || 'Untitled bill' : (rec as Debt).creditorOrPerson || 'Debt';
   // Cath, 2026-10-27 (canvas P2): a regular payment (not a bill) is sent, not paid.
   const regular = kind === 'bill' && !!(rec as Bill).regular;
+  // B-142, B-147: a cancelled subscription (by hand, or not paid on its due date) asks for
+  // nothing. Renew brings it back; so does logging a payment that was made after all.
+  const stopped = kind === 'bill' && isCancelled(rec as Bill);
+  const notPaidOn = stopped ? unpaidSince(rec as Bill) : null;
   const cur = currentCycle(rec);
-  const curPaid = cur ? isCyclePaid(cur) : true;
+  const curPaid = stopped ? true : cur ? isCyclePaid(cur) : true;
   const amount = num(cur?.amountDue);
   const finished = kind === 'debt' ? (rec as Debt).finished : undefined;
   // B-139: a repeating debt with a payment can be marked fully paid off (it came back after it).
@@ -246,9 +253,12 @@ export default function PayDetailScreen() {
           <Ionicons name={icon as any} size={26} color={colors.gold} />
         </View>
         <Text style={styles.name}>{name}</Text>
-        <Text style={[styles.amount, { color: overdue ? colors.negative : colors.ink }]}>{formatPeso(finished ? 0 : amount)}</Text>
+        <Text style={[styles.amount, { color: overdue ? colors.negative : colors.ink }]}>{formatPeso(finished || stopped ? 0 : amount)}</Text>
         {finished && (
           <Text style={[styles.badge, { color: colors.positive, backgroundColor: colors.okBg }]}>Fully paid off {shortDate(finished.on)}</Text>
+        )}
+        {stopped && (
+          <Text style={[styles.badge, { color: colors.inkDim, backgroundColor: colors.navy4 }]}>{notPaidOn ? `Cancelled · not paid on ${shortDate(notPaidOn)}` : `Cancelled ${shortDate(cancelledSince(rec as Bill) ?? '')}`.trim()}</Text>
         )}
         {/* Version 2.1 (canvas S3): a bill paid in parts shows what's new and what was carried. */}
         {kind === 'bill' && !curPaid && carried > 0 && (
@@ -303,6 +313,24 @@ export default function PayDetailScreen() {
             accessibilityRole="button"
           >
             <Text style={[styles.primaryText, { color: colors.gold }]}>Mark as fully paid off</Text>
+          </TouchableOpacity>
+        )}
+        {stopped && (
+          <TouchableOpacity
+            testID="subscription-renew"
+            style={[styles.primary, { backgroundColor: colors.navy1 }]}
+            onPress={() => {
+              const latest = getModel() ?? model;
+              if (latest) save({ ...latest, bills: latest.bills.map((b) => (b.id === id ? restartSubscription(b) : b)) }, 'Renewed');
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.primaryText, { color: colors.gold }]}>Renew</Text>
+          </TouchableOpacity>
+        )}
+        {notPaidOn && (
+          <TouchableOpacity testID="subscription-paid" style={[styles.primary, { backgroundColor: colors.navy1 }]} onPress={() => setPayOpen(true)} accessibilityRole="button">
+            <Text style={[styles.primaryText, { color: colors.gold }]}>I already paid it</Text>
           </TouchableOpacity>
         )}
         {finished && (

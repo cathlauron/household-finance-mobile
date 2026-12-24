@@ -37,6 +37,7 @@ import Button from '../components/Button';
 import { getOverdueItems } from '../overdue';
 import { currentCycle, latestOpenCycle, withEditedCurrentCycle, isCyclePaid, wasPaidThisMonth, paidCycles } from '../billPayments';
 import { paymentToPlace, placePayment } from '../billPayments';
+import { isCancelled, monthlyCost } from '../subscriptions';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
 import PayRow from '../components/PayRow';
 import CustomScheduleFields, { customFreqLabel, parseCustom } from '../components/CustomScheduleFields';
@@ -547,7 +548,9 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
     if (cur?.dueDate && !isCyclePaid(cur)) return new Date(cur.dueDate + 'T00:00:00');
     return cur && isCyclePaid(cur) ? null : getNextDueDate(b.recurringType, b.dueDate);
   };
-  const bills = [...model.bills].sort((a, b) => {
+  // B-142: a cancelled subscription owes nothing, so it isn't listed here. It is on the
+  // Subscriptions page (its row is above) under Cancelled, with its history and Renew.
+  const bills = model.bills.filter((b) => !isCancelled(b)).sort((a, b) => {
     const da = billDue(a);
     const db = billDue(b);
     if (!da && !db) return 0;
@@ -582,18 +585,24 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
     },
     { title: 'Regular payments', items: regulars.filter((b) => { const cur = currentCycle(b); return billDue(b) !== null || !cur || !isCyclePaid(cur); }) },
   ];
-  const paidThisMonth = bills.filter((b) => wasPaidThisMonth(b));
+  const paidThisMonth = model.bills.filter((b) => wasPaidThisMonth(b));
   const dueThisMonth = unpaidAll.filter((b) => overdueIds.has(b.id) || (billDue(b) as Date) <= monthEnd);
   // 2026-11-03 (Cath, mockup P2): trip items with a due date sit here too, "From your plans",
   // and those due this month (or already past) count in Still to pay this month.
   const monthEndISO = `${monthEnd.getFullYear()}-${String(monthEnd.getMonth() + 1).padStart(2, '0')}-${String(monthEnd.getDate()).padStart(2, '0')}`;
   const plansDue = tripItemsDue(model);
   const plansThisMonth = plansDue.filter((d) => d.dueDate <= monthEndISO).reduce((sum, d) => sum + d.amount, 0);
-  const billsToPay = dueThisMonth.reduce((sum, b) => sum + billAmount(b), 0);
+  // B-146: every unpaid month up to the end of this one, not only the oldest.
+  const toPay = (b: Bill) => {
+    const rounds = (b.cycles || []).filter((c) => !isCyclePaid(c) && !!c.dueDate && c.dueDate <= monthEndISO);
+    return rounds.length > 1 ? rounds.reduce((sum, c) => sum + Math.max(0, (Number(c.amountDue) || 0) - (Number(c.amountPaid) || 0)), 0) : billAmount(b);
+  };
+  const billsToPay = dueThisMonth.reduce((sum, b) => sum + toPay(b), 0);
   const stillToPay = billsToPay + plansThisMonth;
-  const regularDue = dueThisMonth.filter((b) => b.regular).reduce((sum, b) => sum + billAmount(b), 0);
-  const subs = bills.filter((b) => b.isSubscription);
-  const subsActive = subs.filter((b) => b.subscriptionStatus !== 'cancelled').length;
+  const regularDue = dueThisMonth.filter((b) => b.regular).reduce((sum, b) => sum + toPay(b), 0);
+  // B-143: the same sum as the Subscriptions page (yearly ones spread over 12 months).
+  const subs = model.bills.filter((b) => b.isSubscription);
+  const subsLive = subs.filter((b) => !isCancelled(b));
   const fmtDue = (d: Date | null) => (d ? dateText(d, { weekday: true }) : 'No date set');
   const openBill = (b: Bill) => navigation.navigate('PayDetail', { kind: 'bill', id: b.id });
 
@@ -624,13 +633,13 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.billName}>Subscriptions</Text>
-              <Text style={styles.billSub}>{subsActive} active · {formatPeso(subs.filter((b) => b.subscriptionStatus !== 'cancelled').reduce((s2, b) => s2 + billAmount(b), 0)).replace('.00', '')} a month</Text>
+              <Text style={styles.billSub}>{subsLive.length} active · {formatPeso(subsLive.reduce((s2, b) => s2 + monthlyCost(b), 0)).replace('.00', '')} a month</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.inkFaint} />
           </TouchableOpacity>
         )}
 
-        {bills.length === 0 && (
+        {model.bills.length === 0 && (
           <Text style={styles.emptyText}>No bills yet. Tap + to add one.</Text>
         )}
 
@@ -643,7 +652,6 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
                 const due = billDue(bill);
                 const days = daysUntil(due);
                 const isOverdue = overdueIds.has(bill.id);
-                const cancelled = bill.isSubscription && bill.subscriptionStatus === 'cancelled';
                 return (
                   <SwipeableRow
                     key={bill.id}
@@ -658,7 +666,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
                       addedBy={bill.addedBy}
                       icon={bill.regular ? 'heart-outline' : bill.isSubscription ? 'repeat' : 'flash-outline'}
                       title={bill.name || (bill.regular ? 'Untitled payment' : 'Untitled bill')}
-                      sub={`${!due ? 'Add a date anytime' : `${isOverdue ? 'Was due' : bill.regular ? 'Send' : 'Due'} ${fmtDue(due)}`}${bill.isSubscription ? (cancelled ? ' · Cancelled' : ' · Subscription') : ''}`}
+                      sub={`${!due ? 'Add a date anytime' : `${isOverdue ? 'Was due' : bill.regular ? 'Send' : 'Due'} ${fmtDue(due)}`}${bill.isSubscription ? ' · Subscription' : ''}`}
                       amount={formatPeso(billAmount(bill))}
                       amountColor={isOverdue ? colors.negative : colors.ink}
                       badge={isOverdue ? { text: 'Overdue', tone: 'overdue' } : days <= 7 ? { text: days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, tone: 'soon' } : undefined}

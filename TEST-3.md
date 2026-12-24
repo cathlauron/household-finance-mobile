@@ -597,3 +597,11 @@ category names come with the next build.
 3. Pay a debt's full amount: with "Pay at least" filled in it moves to "Paid off" by itself; without it, the app asks "Is this debt fully paid now?".
 4. Open an item with a missed month (Bahay Bebi): the page says the older date, and Pay clears that month first.
 5. Look around: Undo a payment, and "I still owe on this" on a paid off debt.
+
+## 47. Subscriptions (2026-12-24). Needs the next update.
+1. To-Pay, Subscriptions: the amount "a month" is the same on the To-Pay row and on the page. A yearly one says Yearly.
+2. Long-press a subscription you really cancelled, "Mark as cancelled": it leaves To-Pay, Home and the Calendar, and moves to Cancelled. Its History is still there.
+3. Open it: it says Cancelled and asks for no payment. Tap Renew: its date is the next one coming, not an old one.
+4. Long-press an active one: "Remind me to cancel by" shows a day that hasn't passed. On that day at 9:00 AM the reminder comes.
+5. Look around: Left to Spend and Still to pay, for a bill with two unpaid months.
+6. A subscription not paid on its due date is under Cancelled the next day ("Not paid on ..."). On its page, "I already paid it" logs the payment and makes it active again.

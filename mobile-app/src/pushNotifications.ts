@@ -20,12 +20,12 @@ import * as Notifications from 'expo-notifications';
 import { getPaydayNudgeTime } from './paydayTime';
 import { CHECK_IN_BODY, CHECK_IN_CATEGORY, CHECK_IN_TITLE, checkInTimes } from './checkIn';
 import { getCheckInTime, getQuietDay } from './checkInStore';
-import { latestOpenCycle } from './billPayments';
+import { isCyclePaid, latestOpenCycle } from './billPayments';
+import { currentPrice, isCancelled, nextRenewal, openCancelBy } from './subscriptions';
 import { SchedulableTriggerInputTypes } from 'expo-notifications';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { HouseholdModel, Bill } from './types';
-import { getNextDueDate } from './recurrence';
 import { buildTransactionsList, transactionTotals } from './transactions';
 import { formatPeso, incomeOccurrencesInMonth, isPaydayReceived } from './balanceProjection';
 import { computeEnvelopes, monthKey } from './envelopes';
@@ -79,6 +79,19 @@ function nextWeeklyOccurrence(weekday: number, hour: number, now: Date): Date {
   if (daysAhead === 0 && result.getTime() <= now.getTime()) daysAhead = 7;
   result.setDate(result.getDate() + daysAhead);
   return result;
+}
+
+// The day the next unpaid one is due (today or later).
+function nextDueDay(bill: Bill): Date | null {
+  const iso = nextRenewal(bill);
+  return iso ? new Date(iso + 'T00:00:00') : null;
+}
+// What that renewal will ask for: its own amount when it is already waiting, else the price.
+function renewalAmount(bill: Bill): number {
+  const on = nextRenewal(bill);
+  const c = (bill.cycles || []).find((x) => x.dueDate === on && !isCyclePaid(x));
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  return c ? n(c.amountDue) - n(c.amountPaid) : currentPrice(bill);
 }
 
 function billOutstanding(bill: Bill): number {
@@ -261,7 +274,7 @@ async function rescheduleNow(model: HouseholdModel): Promise<void> {
   // Redesign: "Remind me to cancel by…" on Subscriptions is something you asked for
   // directly, so it is scheduled even when the general bill reminders are off.
   const cancelByBills = model.bills.filter(
-    (b) => b.isSubscription && b.subscriptionStatus !== 'cancelled' && !!b.cancelBy
+    (b) => !!openCancelBy(b)
   );
   if (!billRemindersOn && !weeklyRecapOn && cancelByBills.length === 0) return;
 
@@ -278,7 +291,8 @@ async function rescheduleNow(model: HouseholdModel): Promise<void> {
     // alert either (this used to fire for cancelled subscriptions by mistake).
     if (bill.isSubscription) continue;
     if (billOutstanding(bill) <= 0) continue; // already paid — nothing to alert about
-    const nextDue = getNextDueDate(bill.recurringType, bill.dueDate, now);
+    // B-144: the next one still unpaid, so a bill paid early isn't called "due soon".
+    const nextDue = nextDueDay(bill);
     if (!nextDue) continue;
 
     const alertDate = new Date(nextDue);
@@ -308,23 +322,23 @@ async function rescheduleNow(model: HouseholdModel): Promise<void> {
   // (not already marked cancelled). Attaches a data payload so tapping the
   // notification can deep-link straight to this bill.
   if (billRemindersOn) for (const bill of model.bills) {
-    if (!bill.isSubscription || bill.subscriptionStatus === 'cancelled') continue;
-    if (bill.cancelBy) continue; // you already chose a cancel-by date; that reminder covers it
+    if (!bill.isSubscription || isCancelled(bill)) continue;
+    if (openCancelBy(bill)) continue; // you already chose a cancel-by date; that reminder covers it
     if (billOutstanding(bill) <= 0) continue;
-    const nextRenewal = getNextDueDate(bill.recurringType, bill.dueDate, now);
-    if (!nextRenewal) continue;
+    const renewal = nextDueDay(bill);
+    if (!renewal) continue;
 
-    const reminderDate = new Date(nextRenewal);
+    const reminderDate = new Date(renewal);
     reminderDate.setDate(reminderDate.getDate() - days);
     reminderDate.setHours(9, 0, 0, 0);
 
     if (reminderDate.getTime() <= now.getTime()) continue;
 
-    const amount = billOutstanding(bill);
+    const amount = renewalAmount(bill);
     await Notifications.scheduleNotificationAsync({
       content: {
         title: `Still want ${bill.name || 'this subscription'}?`,
-        body: `Renews ${nextRenewal.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} for ${formatPeso(amount)}`,
+        body: `Renews ${renewal.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} for ${formatPeso(amount)}`,
         data: { type: 'subscriptionReminder', billId: bill.id },
       },
       trigger: {
@@ -361,8 +375,8 @@ async function rescheduleNow(model: HouseholdModel): Promise<void> {
         keptFireTimes[key] = when.getTime();
       }
     }
-    const renewal = getNextDueDate(bill.recurringType, bill.dueDate, now);
-    const amount = billOutstanding(bill);
+    const renewal = nextDueDay(bill);
+    const amount = renewalAmount(bill);
     const renewText = renewal
       ? ` before it renews ${renewal.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}${amount > 0 ? ` for ${formatPeso(amount)}` : ''}`
       : '';
