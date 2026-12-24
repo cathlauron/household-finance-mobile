@@ -127,7 +127,7 @@ export function markPaid<T extends CycleRecord>(
   // balance, spending or forecast counts it), only the history. `feePaid`: a fee paid
   // with the payment (shown in History; from an account it's its own Fees entry).
   // Cath, 2026-10-27 (canvas R2): `receiptPhoto`: a receipt kept with this payment.
-  opts: { recordedOnly?: boolean; feePaid?: number; feeTxnId?: string; receiptPhoto?: string; investEntryId?: string } = {}
+  opts: { recordedOnly?: boolean; feePaid?: number; feeTxnId?: string; receiptPhoto?: string; investEntryId?: string; finish?: boolean } = {}
 ): T {
   const cur = currentCycle(record);
   if (!cur || isCyclePaid(cur)) return record;
@@ -165,6 +165,8 @@ export function markPaid<T extends CycleRecord>(
         ...receipt,
       };
   const cycles = (record.cycles || []).map((c) => (c.id === cur.id ? paid : c));
+  // B-139: the full amount was paid, so the debt is over (a late fee is still owed, so not then).
+  if (opts.finish && !partial && fee === 0) return finishDebt({ ...record, cycles } as T & Debt, date) as T;
   const base = {
     id: makeId('cycle'),
     amountPaid: '' as const,
@@ -204,8 +206,45 @@ export function markPaid<T extends CycleRecord>(
   return { ...record, cycles };
 }
 
+// B-139 (Cath, 2026-12-24: "debt will be paid in full when the full amount is being paid. it
+// only stays on repeat if we are only paying the monthly payment"). Does this payment end a
+// repeating debt? 'unsure': no "Pay at least" is saved, so the amount could be the whole debt
+// or one month of it.
+export function paysOffDebt(debt: Debt, amount: number): 'yes' | 'no' | 'unsure' {
+  const cur = currentCycle(debt);
+  if (!cur || isCyclePaid(cur) || debt.recurringType === 'onetime') return 'no';
+  const due = num(cur.amountDue);
+  if (due <= 0 || Math.round(amount * 100) < Math.round(due * 100)) return 'no';
+  if ((debt.cycles || []).some((c) => c.id !== cur.id && !isCyclePaid(c) && num(c.amountDue) > 0)) return 'no';
+  const min = num(debt.minPayment);
+  return min > 0 && min < due ? 'yes' : 'unsure';
+}
+
+// Ends a repeating debt: its payments stay, its unpaid months go (kept in `finished`).
+export function finishDebt<T extends Debt>(debt: T, on: string = todayISO()): T {
+  if (debt.recurringType === 'onetime') return debt;
+  const cycles = debt.cycles || [];
+  const last = lastPayment(debt);
+  return {
+    ...debt,
+    recurringType: 'onetime',
+    dueDate: { date: last?.dueDate || on },
+    cycles: cycles.filter((c) => num(c.amountPaid) > 0),
+    finished: { on, recurringType: debt.recurringType, dueDate: debt.dueDate, open: cycles.filter((c) => num(c.amountPaid) <= 0) },
+  };
+}
+
+// "I still owe on this": the debt as it was before it was finished.
+export function reopenDebt<T extends Debt>(debt: T): T {
+  if (!debt.finished) return debt;
+  const { finished, ...rest } = debt;
+  return { ...rest, recurringType: finished.recurringType, dueDate: finished.dueDate, cycles: [...(debt.cycles || []), ...finished.open] } as unknown as T;
+}
+
 // Undoes the newest payment: unpays it and removes the untouched next cycle it queued.
-export function undoLastPayment<T extends CycleRecord>(record: T): T {
+export function undoLastPayment<T extends CycleRecord>(done: T): T {
+  // B-139: undoing the payment that ended a debt brings the debt back first.
+  const record = ('finished' in done && done.finished ? reopenDebt(done as Debt) : done) as T;
   let cycles = [...(record.cycles || [])];
   const paid = lastPayment(record);
   const idx = paid ? cycles.indexOf(paid) : -1;

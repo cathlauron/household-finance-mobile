@@ -268,6 +268,9 @@ export type Debt = {
   customStartDate?: string;
   customOccurrenceCount?: number | '';
   // Version 2.2 (W1/W2 everywhere): who added it, who last changed it and when (whoStamp.ts).
+  // B-139: fully paid off on this date. It stops repeating; how it repeated and the unpaid
+  // months taken away are kept here, so it can be brought back.
+  finished?: { on: string; recurringType: 'monthly' | 'annual' | 'custom'; dueDate: Record<string, any>; open: BillCycle[] };
   addedBy?: string;
   changedBy?: string;
   changedAt?: number;
