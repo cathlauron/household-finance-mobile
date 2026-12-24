@@ -13,10 +13,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { showLeafTick } from '../components/LeafTick';
 import { afterSlide } from '../afterSlide';
 import { View, StyleSheet, SafeAreaView, ActivityIndicator } from 'react-native';
-import { TouchableOpacity } from '../components/Tap';
 import { Text, TextInput } from '../components/AppText';
 import { Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../ThemeContext';
 import { useToPayAddRequest, takePendingAdd, switchToPayAdd } from '../fabActions';
 import KindSwitch from '../components/KindSwitch';
@@ -35,26 +33,20 @@ import { makeId } from '../utils';
 import DateField from '../components/DateField';
 import Button from '../components/Button';
 import { getOverdueItems } from '../overdue';
-import { currentCycle, latestOpenCycle, withEditedCurrentCycle, isCyclePaid, wasPaidThisMonth, paidCycles } from '../billPayments';
+import { latestOpenCycle, withEditedCurrentCycle, isCyclePaid, paidCycles } from '../billPayments';
 import { paymentToPlace, placePayment } from '../billPayments';
-import { isCancelled, monthlyCost } from '../subscriptions';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
 import PayRow from '../components/PayRow';
 import CustomScheduleFields, { customFreqLabel, parseCustom } from '../components/CustomScheduleFields';
-import { priorityRank } from '../priority';
+import { billAmount, billDue, billOwedUntil, billSections } from '../billSections';
+import { dueWords } from '../toPayList';
+import { payNow } from '../payNow';
+import { PaySectionHeader, SubscriptionsRow } from '../components/PayListParts';
 import { useNavigation } from '@react-navigation/native';
 import GradientFill from '../components/GradientFill';
 import Guided, { useFieldErrors } from '../components/Guided';
 import { SheetBar, BigAmount, FormGroup, InputRow, PickerRow, SwitchRow, Footnote, Choices, DayStrip, AccountChoices, accountName, ordinal, MONTHS_SHORT, ScheduleChoices, OwnChoiceField } from '../components/SimpleForm';
 import { paymentMethodColor } from '../components/CardFace';
-
-function billAmount(bill: Bill): number {
-  // Redesign: the amount of the cycle that's due next (paid cycles are history).
-  const c = currentCycle(bill);
-  return c && typeof c.amountDue === 'number' ? c.amountDue : 0;
-}
-
-
 
 // Sorts bills by next due date (soonest first); bills with no computable
 // due date yet sort to the bottom.
@@ -543,66 +535,20 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
   // Redesign: To-Pay > Bills from the Finance Flow mockup. Each bill is due on its
   // current (unpaid) cycle; paid cycles are history. Grouped Overdue / This week /
   // Later this month / Coming up, with a "still to pay this month" card on top.
-  const billDue = (b: Bill): Date | null => {
-    const cur = currentCycle(b);
-    if (cur?.dueDate && !isCyclePaid(cur)) return new Date(cur.dueDate + 'T00:00:00');
-    return cur && isCyclePaid(cur) ? null : getNextDueDate(b.recurringType, b.dueDate);
-  };
-  // B-142: a cancelled subscription owes nothing, so it isn't listed here. It is on the
-  // Subscriptions page (its row is above) under Cancelled, with its history and Renew.
-  const bills = model.bills.filter((b) => !isCancelled(b)).sort((a, b) => {
-    const da = billDue(a);
-    const db = billDue(b);
-    if (!da && !db) return 0;
-    if (!da) return 1;
-    if (!db) return -1;
-    // Version 2.2 (canvas K3): on the same day, High priority comes first.
-    return da.getTime() - db.getTime() || priorityRank(a.priority) - priorityRank(b.priority);
-  });
+  // Worked out in billSections.ts, which the All list uses too.
   const overdueIds = new Set(getOverdueItems(model).filter((o) => o.kind === 'bill').map((o) => o.id));
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
-  const monthEnd = new Date(todayStart.getFullYear(), todayStart.getMonth() + 1, 0);
   const daysUntil = (d: Date | null) => (d ? Math.round((d.getTime() - todayStart.getTime()) / 86400000) : Infinity);
-  // Cath, 2026-10-27 (canvas P2): regular payments (not bills) get their own section.
-  const regulars = bills.filter((b) => b.regular);
-  const onlyBills = bills.filter((b) => !b.regular);
-  const unpaidAll = bills.filter((b) => billDue(b) !== null);
-  const unpaid = onlyBills.filter((b) => billDue(b) !== null);
-  const sections: { title: string; items: Bill[] }[] = [
-    { title: 'Overdue', items: unpaid.filter((b) => overdueIds.has(b.id)) },
-    { title: 'This week', items: unpaid.filter((b) => !overdueIds.has(b.id) && daysUntil(billDue(b)) <= 7) },
-    { title: 'Later this month', items: unpaid.filter((b) => !overdueIds.has(b.id) && daysUntil(billDue(b)) > 7 && (billDue(b) as Date) <= monthEnd) },
-    { title: 'Coming up', items: unpaid.filter((b) => !overdueIds.has(b.id) && (billDue(b) as Date) > monthEnd && daysUntil(billDue(b)) > 7) },
-    // Version 2.1 fix: a bill saved without a due date used to be hidden. It shows here.
-    {
-      title: 'No due date',
-      items: onlyBills.filter((b) => {
-        if (billDue(b) !== null) return false;
-        const cur = currentCycle(b);
-        return !cur || !isCyclePaid(cur);
-      }),
-    },
-    { title: 'Regular payments', items: regulars.filter((b) => { const cur = currentCycle(b); return billDue(b) !== null || !cur || !isCyclePaid(cur); }) },
-  ];
-  const paidThisMonth = model.bills.filter((b) => wasPaidThisMonth(b));
-  const dueThisMonth = unpaidAll.filter((b) => overdueIds.has(b.id) || (billDue(b) as Date) <= monthEnd);
+  const { sections, regulars, paidThisMonth, dueThisMonth, billsToPay, regularDue } = billSections(model, todayStart, overdueIds);
   // 2026-11-03 (Cath, mockup P2): trip items with a due date sit here too, "From your plans",
   // and those due this month (or already past) count in Still to pay this month.
+  const monthEnd = new Date(todayStart.getFullYear(), todayStart.getMonth() + 1, 0);
   const monthEndISO = `${monthEnd.getFullYear()}-${String(monthEnd.getMonth() + 1).padStart(2, '0')}-${String(monthEnd.getDate()).padStart(2, '0')}`;
   const plansDue = tripItemsDue(model);
   const plansThisMonth = plansDue.filter((d) => d.dueDate <= monthEndISO).reduce((sum, d) => sum + d.amount, 0);
-  // B-146: every unpaid month up to the end of this one, not only the oldest.
-  const toPay = (b: Bill) => {
-    const rounds = (b.cycles || []).filter((c) => !isCyclePaid(c) && !!c.dueDate && c.dueDate <= monthEndISO);
-    return rounds.length > 1 ? rounds.reduce((sum, c) => sum + Math.max(0, (Number(c.amountDue) || 0) - (Number(c.amountPaid) || 0)), 0) : billAmount(b);
-  };
-  const billsToPay = dueThisMonth.reduce((sum, b) => sum + toPay(b), 0);
   const stillToPay = billsToPay + plansThisMonth;
-  const regularDue = dueThisMonth.filter((b) => b.regular).reduce((sum, b) => sum + toPay(b), 0);
-  // B-143: the same sum as the Subscriptions page (yearly ones spread over 12 months).
-  const subs = model.bills.filter((b) => b.isSubscription);
-  const subsLive = subs.filter((b) => !isCancelled(b));
+  const dueIds = new Set(dueThisMonth.map((b) => b.id));
   const fmtDue = (d: Date | null) => (d ? dateText(d, { weekday: true }) : 'No date set');
   const openBill = (b: Bill) => navigation.navigate('PayDetail', { kind: 'bill', id: b.id });
 
@@ -624,20 +570,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
           </Text>
         </View>
 
-        {subs.length > 0 && (
-          <TouchableOpacity style={[styles.group, styles.subsRow]} onPress={() => navigation.navigate('Subscriptions')} accessibilityRole="button" testID="topay-subscriptions">
-            <GradientFill match={[styles.group, styles.subsRow]} />
-            <View style={styles.tile}>
-              <GradientFill match={styles.tile} />
-              <Ionicons name="repeat" size={17} color={colors.gold} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.billName}>Subscriptions</Text>
-              <Text style={styles.billSub}>{subsLive.length} active · {formatPeso(subsLive.reduce((s2, b) => s2 + monthlyCost(b), 0)).replace('.00', '')} a month</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={colors.inkFaint} />
-          </TouchableOpacity>
-        )}
+        <SubscriptionsRow bills={model.bills} testID="topay-subscriptions" />
 
         {model.bills.length === 0 && (
           <Text style={styles.emptyText}>No bills yet. Tap + to add one.</Text>
@@ -645,13 +578,15 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
 
         {sections.map((sec) => sec.items.length === 0 ? null : (
           <View key={sec.title} style={styles.section}>
-            <Text style={[styles.sectionHeader, sec.title === 'Overdue' && { color: colors.negative }]}>{sec.title}</Text>
+            <PaySectionHeader title={sec.title} total={sec.items.length > 1 ? sec.items.reduce((sum, b) => sum + (dueIds.has(b.id) ? billOwedUntil(b, monthEndISO).amount : billAmount(b)), 0) : undefined} />
             <View style={styles.group}>
               <GradientFill match={styles.group} />
               {sec.items.map((bill, rowIndex) => {
                 const due = billDue(bill);
                 const days = daysUntil(due);
                 const isOverdue = overdueIds.has(bill.id);
+                // The section already says Past due; regular payments are all in one section.
+                const tag = !!bill.regular;
                 return (
                   <SwipeableRow
                     key={bill.id}
@@ -664,12 +599,14 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
                       testID={`bill-row-${bill.id}`}
                       glow={arrived === bill.id}
                       addedBy={bill.addedBy}
-                      icon={bill.regular ? 'heart-outline' : bill.isSubscription ? 'repeat' : 'flash-outline'}
+                      onPay={() => payNow('bill', bill.id)}
+                      payLabel={bill.regular ? 'Send' : 'Pay'}
+                      payTestID={`pay-now-${bill.id}`}
                       title={bill.name || (bill.regular ? 'Untitled payment' : 'Untitled bill')}
-                      sub={`${!due ? 'Add a date anytime' : `${isOverdue ? 'Was due' : bill.regular ? 'Send' : 'Due'} ${fmtDue(due)}`}${bill.isSubscription ? ' · Subscription' : ''}`}
+                      sub={`${!due ? 'Add a date anytime' : dueWords(due, isOverdue, todayStart, bill.regular ? 'Send' : 'Due')}${bill.isSubscription ? ' · Subscription' : ''}`}
                       amount={formatPeso(billAmount(bill))}
                       amountColor={isOverdue ? colors.negative : colors.ink}
-                      badge={isOverdue ? { text: 'Overdue', tone: 'overdue' } : days <= 7 ? { text: days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, tone: 'soon' } : undefined}
+                      badge={!tag ? undefined : isOverdue ? { text: 'Past due', tone: 'overdue' } : days <= 7 ? { text: days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, tone: 'soon' } : undefined}
                       divider={rowIndex > 0}
                       priority={bill.priority}
                       onPress={() => openBill(bill)}
@@ -683,7 +620,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
 
         {plansDue.length > 0 && (
           <View style={styles.section} testID="bills-from-plans">
-            <Text style={styles.sectionHeader}>From your plans</Text>
+            <PaySectionHeader title="From your plans" total={plansDue.length > 1 ? plansDue.reduce((sum, d) => sum + d.amount, 0) : undefined} />
             <View style={styles.group}>
               <GradientFill match={styles.group} />
               {plansDue.map((d, rowIndex) => {
@@ -694,12 +631,11 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
                   <PayRow
                     key={d.itemId}
                     testID={`bills-plan-${d.itemId}`}
-                    icon="airplane-outline"
                     title={d.title}
                     sub={`${d.tripName} trip · ${late ? 'Was due' : 'Due'} ${fmtDue(due)}`}
                     amount={formatPeso(d.amount)}
                     amountColor={late ? colors.negative : colors.planned}
-                    badge={late ? { text: 'Overdue', tone: 'overdue' } : days <= 7 ? { text: days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, tone: 'soon' } : undefined}
+                    badge={late ? { text: 'Past due', tone: 'overdue' } : days <= 7 ? { text: days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, tone: 'soon' } : undefined}
                     divider={rowIndex > 0}
                     onPress={() => navigation.navigate('Travel', { tripId: d.tripId, backTitle: 'To-Pay' })}
                   />
@@ -711,13 +647,12 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
 
         {paidThisMonth.length > 0 && (
           <View style={styles.section}>
-            <Text style={styles.sectionHeader}>{regulars.length > 0 ? 'Paid and sent this month' : 'Paid this month'}</Text>
+            <PaySectionHeader title={regulars.length > 0 ? 'Paid and sent this month' : 'Paid this month'} />
             <View style={styles.group}>
               <GradientFill match={styles.group} />
               {paidThisMonth.map((bill, rowIndex) => (
                 <PayRow
                   key={bill.id}
-                  icon={bill.regular ? 'heart-outline' : bill.isSubscription ? 'repeat' : 'flash-outline'}
                   title={bill.name || 'Untitled bill'}
                   sub={`${bill.regular ? 'Sent' : 'Paid'} ${paidCycles(bill)[0]?.paidDate ? dateText(new Date(paidCycles(bill)[0].paidDate + 'T00:00:00')) : ''}`}
                   amount={formatPeso(Number(paidCycles(bill)[0]?.amountPaid) || 0)}

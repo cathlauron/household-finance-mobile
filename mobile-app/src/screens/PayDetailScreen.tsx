@@ -1,12 +1,9 @@
-import { loanCoverage, loanNextDueDate, isTrackedLoan } from '../loanSchedule';
-import { withFeeEntry } from '../payFees';
-import { withEntry, withoutEntry } from '../investments';
+import { loanNextDueDate, isTrackedLoan } from '../loanSchedule';
+import { withoutEntry } from '../investments';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
-import { alertNotSaved, alertNotDeleted } from '../messages';
+import { alertNotDeleted } from '../messages';
 import React, { useLayoutEffect, useState } from 'react';
-import { showLeafTick } from '../components/LeafTick';
-import { showSaved } from '../components/SavedToast';
-import { View, ScrollView, StyleSheet, Alert } from 'react-native';
+import { View, StyleSheet, Alert } from 'react-native';
 import { TouchableOpacity } from '../components/Tap';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,28 +12,27 @@ import { headerButtonText } from '../navigation/LargeHeader';
 import { WhoFootnote, useWho } from '../components/WhoLogged';
 import GradientFill from '../components/GradientFill';
 import PayFromSheet from '../components/PayFromSheet';
+import PayNowSheet, { loanAsk, useFinishDebt, useSavePayment } from '../components/PayNowSheet';
 import { ReceiptViewer, ReceiptMark } from '../components/ReceiptField';
 import UndoPayment from '../components/UndoPayment';
-import { editCyclePayment, editLoanPayment, cycleAmountLocked, withLoanPayment, withoutLoanPayment } from '../paymentEdit';
+import { editCyclePayment, editLoanPayment, cycleAmountLocked, withoutLoanPayment } from '../paymentEdit';
 import DeleteRow from '../components/DeleteRow';
 import BillsScreen from './BillsScreen';
 import DebtsScreen from './DebtsScreen';
 import LoansScreen from './LoansScreen';
 import { withoutBill, withoutDebt, withoutLoan } from '../deleteRecords';
-import { takeOffSavedBalance } from '../takeOffBalance';
 import { useTheme } from '../ThemeContext';
 import { useData } from '../DataContext';
 import { formatPeso, loanOutstandingBalance } from '../balanceProjection';
-import { getNextDueDate, recurringTypeLabel } from '../recurrence';
-import { currentCycle, paidCycles, lastPayment, markPaid, undoLastPayment, isCyclePaid, minimumDue, paysOffDebt, finishDebt, reopenDebt } from '../billPayments';
+import { recurringTypeLabel } from '../recurrence';
+import { currentCycle, paidCycles, lastPayment, undoLastPayment, isCyclePaid, minimumDue, reopenDebt } from '../billPayments';
 import { cancelledSince, isCancelled, restartSubscription, unpaidSince } from '../subscriptions';
 import { accountLabel } from '../transactionActions';
 import { getOverdueItems } from '../overdue';
-import { makeId } from '../utils';
 import { drew } from '../health/steps';
 import { todayISO, dateText } from '../dateUtils';
 import type { ThemeColors } from '../theme';
-import type { Bill, Debt, Loan, HouseholdModel, PaymentMethod, LoanPayment } from '../types';
+import type { Bill, Debt, Loan, HouseholdModel, LoanPayment } from '../types';
 
 // Redesign: the Bill, Debt and Loan pages from the Finance Flow mockups (BillDetail,
 // LoanDetail). Tapping one in To-Pay or Home opens this full page.
@@ -72,17 +68,17 @@ function scheduleText(r: { recurringType?: string; dueDate?: Record<string, any>
   return recurringTypeLabel(r.recurringType || '');
 }
 
-const FULLY_PAID_ASK = 'Yes: it stops showing as due. No: the next month stays due. To skip this question, fill in "Pay at least" in Edit.';
-
 export default function PayDetailScreen() {
   drew('Payment page');
   const { colors } = useTheme();
   const { model, saveModel, getModel } = useData();
+  const save = useSavePayment();
   const who = useWho();
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const kind: Kind = route.params?.kind;
   const id: string = route.params?.id;
+  const askFullyPaid = useFinishDebt(id);
   const styles = makeStyles(colors);
   // Redesign: "Mark as paid" first asks which account it's paid from.
   const [payOpen, setPayOpen] = useState(false);
@@ -143,24 +139,6 @@ export default function PayDetailScreen() {
     );
   }
 
-  async function save(next: HouseholdModel, savedLabel?: string) {
-    try {
-      await saveModel(next);
-      if (savedLabel) showLeafTick(savedLabel);
-      return true;
-    } catch {
-      Alert.alert(...alertNotSaved('this payment'));
-      return false;
-    }
-  }
-
-  // B-139 (Cath, 2026-12-24): ends a repeating debt. Always on the newest data.
-  function askFullyPaid(body: string) {
-    Alert.alert('Is this debt fully paid now?', body, [
-      { text: 'No, still paying', style: 'cancel' },
-      { text: 'Yes, fully paid', onPress: () => changeDebt((d) => finishDebt(d), 'Paid off') },
-    ]);
-  }
   function changeDebt(change: (d: Debt) => Debt, label: string) {
     const latest = getModel() ?? model;
     if (latest) save({ ...latest, debts: latest.debts.map((d) => (d.id === id ? change(d) : d)) }, label);
@@ -357,65 +335,7 @@ export default function PayDetailScreen() {
         />
       </View>
 
-      <PayFromSheet
-        visible={payOpen}
-        onClose={() => setPayOpen(false)}
-        title={regular ? `Send ${name}` : `Pay ${name}`}
-        amount={kind === 'debt' ? minDue : amount}
-        direction="out"
-        model={model}
-        initial={cur?.paymentMethod}
-        confirmLabel={regular ? 'Sent' : 'Pay'}
-        editableAmount={kind === 'debt'}
-        fullAmount={amount}
-        minimumAmount={minDue}
-        partOption={kind === 'bill' ? { name, repeats: (rec as Bill).recurringType !== 'onetime' } : undefined}
-        dueText={dueISO ? `Paying the ${shortDate(dueISO)} ${kind === 'bill' ? 'bill' : 'payment'}` : undefined}
-        withReceipt
-        onConfirm={async (pm, paidAmount, lateFee, date, takeOff, fee, receiptPhoto) => {
-          setPayOpen(false);
-          const ends = kind === 'debt' && lateFee <= 0 ? paysOffDebt(rec as Debt, paidAmount) : 'no';
-          // Cath 2026-10-27 (canvas I1 "Every month"): money into an investment. The
-          // investment gets it (from this account: a move, not spending); the regular
-          // payment is kept as sent in its history only, so nothing counts twice.
-          if (kind === 'bill' && (rec as Bill).investmentId) {
-            const invId = (rec as Bill).investmentId as string;
-            const entryId = makeId('invx');
-            const feeTxnId2 = fee > 0 ? makeId('txn') : undefined;
-            // Review 10-27: the fee is kept with it, so Undo removes the fee entry too.
-            const nextBill = markPaid(rec, undefined, date, paidAmount, 0, { recordedOnly: true, receiptPhoto, investEntryId: entryId, feePaid: fee, feeTxnId: feeTxnId2 });
-            let m2: HouseholdModel = withEntry({ ...model, bills: model.bills.map((b) => (b.id === id ? (nextBill as Bill) : b)) }, invId, { id: entryId, date, type: 'add', amount: paidAmount, paymentMethod: pm, createdAt: Date.now() });
-            m2 = withFeeEntry(m2, { amount: fee, label: name, date, paymentMethod: pm, id: feeTxnId2 });
-            if (takeOff) m2 = takeOffSavedBalance(m2, pm, paidAmount + fee);
-            save(m2, 'Sent');
-            return;
-          }
-          const feeTxnId = fee > 0 ? makeId('txn') : undefined;
-          const next =
-            kind === 'debt'
-              ? markPaid(rec, pm, date, paidAmount, lateFee, { feePaid: fee, feeTxnId, receiptPhoto, finish: ends === 'yes' })
-              : markPaid(rec, pm, date, paidAmount, 0, { feePaid: fee, feeTxnId, receiptPhoto });
-          let updated = kind === 'bill' ? { ...model, bills: model.bills.map((b) => (b.id === id ? (next as Bill) : b)) } : { ...model, debts: model.debts.map((d) => (d.id === id ? (next as Debt) : d)) };
-          // Cath 2026-10-27 (canvas R4): a fee paid with it is its own Fees entry.
-          updated = withFeeEntry(updated, { amount: fee, label: name, date, paymentMethod: pm, id: feeTxnId });
-          if (takeOff) updated = takeOffSavedBalance(updated, pm, paidAmount + fee);
-          const ok = await save(updated, regular ? 'Sent' : ends === 'yes' ? 'Paid off' : paidAmount < amount ? 'Part paid' : 'Paid');
-          if (ok && ends === 'unsure') askFullyPaid(FULLY_PAID_ASK);
-        }}
-        // "Just record it": kept in History as paid, no account, nothing else changes.
-        onRecord={async (paidAmount, fee, date, receiptPhoto) => {
-          setPayOpen(false);
-          const ends = kind === 'debt' ? paysOffDebt(rec as Debt, paidAmount) : 'no';
-          const invId = kind === 'bill' ? (rec as Bill).investmentId : undefined;
-          const entryId = invId ? makeId('invx') : undefined;
-          const next = markPaid(rec, undefined, date, paidAmount, 0, { recordedOnly: true, feePaid: fee, receiptPhoto, investEntryId: entryId, finish: ends === 'yes' });
-          let updated = kind === 'bill' ? { ...model, bills: model.bills.map((b) => (b.id === id ? (next as Bill) : b)) } : { ...model, debts: model.debts.map((d) => (d.id === id ? (next as Debt) : d)) };
-          // Into an investment, no account: only the investment changes.
-          if (invId && entryId) updated = withEntry(updated, invId, { id: entryId, date, type: 'add', amount: paidAmount, createdAt: Date.now() });
-          const ok = await save(updated, 'Recorded');
-          if (ok && ends === 'unsure') askFullyPaid(FULLY_PAID_ASK);
-        }}
-      />
+      <PayNowSheet kind={kind} id={id} visible={payOpen} onClose={() => setPayOpen(false)} />
 
       <View style={[styles.group, { padding: 16, marginTop: 20 }]}>
         <GradientFill match={[styles.group, { padding: 16, marginTop: 20 }]} />
@@ -563,32 +483,9 @@ function LoanBody({ loan, model, save, colors, styles, onDelete }: { loan: Loan;
   const [viewReceipt, setViewReceipt] = useState<string | null>(null);
   // H-48 (canvas C2-C3): the payment being edited (tap a row in Payments).
   const [editPayId, setEditPayId] = useState<string | null>(null);
-  // Cath 2026-10-27 ("warn and count what I've actually paid in total"): a smaller payment
-  // counts toward the oldest open one, which stays open until the rest is paid.
-  const cov = loanCoverage(loan, today);
-  const dueNow = cov.leftForNext > 0 ? cov.leftForNext : monthly;
-  const payAmount = monthly > 0 ? Math.min(dueNow, left || dueNow) : left;
+  const { cov, payAmount } = loanAsk(loan);
   const openText = cov.nextOpen ? shortDate(cov.nextOpen) : '';
-  const shortNote = (amt: number): string | undefined => {
-    if (!(monthly > 0) || !cov.nextOpen || !(amt > 0) || amt >= dueNow - 0.005) return undefined;
-    const rest = formatPeso(Math.round((dueNow - amt) * 100) / 100);
-    return `${formatPeso(amt)} is less than the ${formatPeso(dueNow)} ${cov.paidTowardNext > 0 ? 'still due' : 'due'} for ${openText}. It counts toward it, and the ${openText} payment stays open until the other ${rest} is ${lent ? 'received' : 'paid'}.`;
-  };
 
-  // Cath, 2026-10-27 (canvas R4): the amount typed in is the one logged (it used to always
-  // be the monthly amount), with an optional fee, or "Just record it" (no account).
-  function logPayment(pm: PaymentMethod, amountPaid?: number, _lateFee?: number, date: string = today, takeOff = false, fee = 0, receiptPhoto?: string) {
-    const paidNow = typeof amountPaid === 'number' && amountPaid > 0 ? amountPaid : payAmount;
-    if (paidNow <= 0) return;
-    setPayOpen(false);
-    // Shared with Edit loan (H-50 D2): paymentEdit.withLoanPayment.
-    save(withLoanPayment(model, loan.id, { pm, amount: paidNow, date, takeOff, fee, receipt: receiptPhoto }).model, lent ? 'Received' : 'Paid');
-  }
-  function recordPayment(amountPaid: number, fee: number, date: string, receiptPhoto?: string) {
-    if (amountPaid <= 0) return;
-    setPayOpen(false);
-    save(withLoanPayment(model, loan.id, { amount: amountPaid, date, fee, receipt: receiptPhoto, recordedOnly: true }).model, 'Recorded');
-  }
   function undoPayment() {
     const last = lastLogged;
     if (!last) return;
@@ -722,21 +619,7 @@ function LoanBody({ loan, model, save, colors, styles, onDelete }: { loan: Loan;
         );
       })()}
       <ReceiptViewer photo={viewReceipt} onClose={() => setViewReceipt(null)} />
-      <PayFromSheet
-        visible={payOpen}
-        onClose={() => setPayOpen(false)}
-        title={lent ? 'Money received' : `Pay ${loan.name || 'loan'}`}
-        amount={payAmount}
-        dueText={openText ? `${lent ? 'For' : 'Paying'} the ${openText} payment${cov.paidTowardNext > 0 ? ` (${formatPeso(cov.paidTowardNext)} already paid)` : ''}` : undefined}
-        amountNote={shortNote}
-        direction={lent ? 'in' : 'out'}
-        model={model}
-        initial={payments[0]?.paymentMethod}
-        confirmLabel={lent ? 'Received' : 'Pay'}
-        withReceipt
-        onConfirm={logPayment}
-        onRecord={recordPayment}
-      />
+      <PayNowSheet kind="loan" id={loan.id} visible={payOpen} onClose={() => setPayOpen(false)} />
       <WhoFootnote addedBy={loan.addedBy} createdAt={loan.createdAt} changedBy={loan.changedBy} changedAt={loan.changedAt} style={{ marginTop: 4, marginBottom: 12 }} />
       <DeleteRow label="Delete loan" onPress={onDelete} testID="pay-detail-delete" />
     </KeyboardAwareScrollView>

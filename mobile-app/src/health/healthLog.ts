@@ -36,7 +36,7 @@ export const CUT_AFTER = [
   'link-choice-', 'loan-form-payment-', 'loan-payment-remove-', 'loan-payment-row-', 'loan-row-', 'loan-swipe-', 'lts-bar-',
   'lts-item-', 'lts-line-', 'place-payment-', 'premium-billing-', 'theme-menu-', 'trail-', 'transfer-row-', 'transfer-from-',
   'transfer-to-', 'travel-item-paid-', 'travel-item-', 'travel-page-todo-edit-', 'trip-swipe-', 'txn-installments-', 'txn-kind-',
-  'txn-row-', 'txn-swipe-', 'widget-add-', 'topay-tab-',
+  'txn-row-', 'txn-swipe-', 'widget-add-', 'topay-tab-', 'all-row-', 'all-paid-', 'all-section-', 'all-swipe-', 'pay-now-',
 ];
 // Fixed words on buttons without a code name. Anything else is "a button": its words could be
 // a person's or a bill's name.

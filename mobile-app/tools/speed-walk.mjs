@@ -39,6 +39,12 @@ for(let r=0;r<3;r++){
  await step('bill back',()=>page.locator('[aria-label^="Back"]').last().click({timeout:5000}));
  await step('add bill form',()=>page.getByTestId('add-transaction-fab').last().click({timeout:5000}));
  await step('cancel form',()=>text('Cancel').click({timeout:5000}));
+ // Cath, 2026-12-24: the one list, and Pay on its rows.
+ await step('Bills>All',()=>id('topay-tab-all').click({timeout:3000}));
+ await step('Pay on a row',()=>page.getByTestId(/^pay-now-/).first().click({timeout:3000}));
+ await step('cancel Pay',()=>text('Cancel').click({timeout:3000}));
+ await step('add form on All',()=>page.getByTestId('add-transaction-fab').last().click({timeout:3000}));
+ await step('cancel add',()=>text('Cancel').click({timeout:3000}));
  await step('To-Pay>Home',()=>tab('Home'));
 }
 for(const k in res)console.log(k.padEnd(16),'longest',res[k].map(x=>x[0]).join('/').padEnd(16),'total',res[k].map(x=>x[1]).join('/'));

@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>A cleaner To-Pay</title><meta name="claude:search" content="A mockup of the To-Pay screen of a household budget app, in two versions: the same three tabs made calmer, and one list of bills, debts and loans in date order. Both phones can be tapped: filter the list, pay a row and see the total change.">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>
+:root{color-scheme:light dark;--pg:light-dark(#dfe9e2,#0d1511);--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--ink:light-dark(#111,#fff);--dim:light-dark(#5b5b60,#aeaeb2);--line:light-dark(#dcdce1,#38383a);--ac:light-dark(#1f6b42,#6fcf97);--tint:light-dark(#e1efe6,#17301f);--on:light-dark(#fff,#0b1a11);--red:light-dark(#c9001a,#ff6961);--rt:light-dark(#fbe5e7,#3a1515);--seg:light-dark(#e3e3e8,#2a2a2d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1060px;margin:auto;padding:32px 16px 64px}
+h1{font-size:36px;line-height:1.05;margin:0 0 10px;font-weight:800}
+.lead{max-width:62ch;margin:0 0 28px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:40px}
+h2{font-size:22px;line-height:1.2;margin:0 0 4px;font-weight:800}
+.why{margin:0 0 14px;min-height:4.5em}
+ul{margin:16px 0 0;padding-left:20px}li{margin:6px 0}
+.ph{position:relative;max-width:390px;height:720px;background:var(--bg);border-radius:32px;overflow:clip;box-shadow:0 0 0 8px light-dark(#1c2a22,#33413a),0 18px 40px #0003;margin:8px auto}
+.sc{position:absolute;inset:0;overflow-y:auto;padding:26px 16px 90px}
+.t{font-size:28px;font-weight:700;margin:0 0 12px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.seg{display:flex;background:var(--seg);border-radius:11px;padding:2px;margin-bottom:14px}
+.seg button{flex:1;border-radius:9px;font-size:15px}.seg .on{background:var(--card);font-weight:700}
+.n{display:inline-block;min-width:20px;padding:0 5px;margin-left:5px;border-radius:10px;background:var(--rt);color:var(--red);font-size:13px;font-weight:700}
+.chips{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.chips button{padding:0 14px;border-radius:22px;background:var(--card);font-size:15px}.chips .on{background:var(--ac);color:var(--on);font-weight:700}
+.sum{background:var(--card);border-radius:14px;padding:16px}
+.big{font-size:32px;font-weight:700;line-height:1.15}.sum p{margin:0;color:var(--dim);font-size:14px}
+.bar{height:8px;border-radius:9px;background:var(--seg);margin:12px 0 8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);border-radius:9px;transition:width .35s}
+.h{font-size:15px;font-weight:700;margin:22px 4px 8px;display:flex;justify-content:space-between}.h span{color:var(--dim);font-weight:500}.h.late{color:var(--red)}
+.g{background:var(--card);border-radius:14px;padding:0 6px 0 14px}
+.r{display:flex;align-items:center;gap:8px;padding:9px 0;position:relative}.r+.r{border-top:1px solid var(--line)}
+.r div{flex:1}.r b{display:block;font-weight:600;font-size:16px;line-height:1.3}.r small{display:block;color:var(--dim);font-size:13px}
+.r .a{flex:none;text-align:right;font-weight:600}.r .a small{font-weight:400}
+.r button{flex:none;color:var(--ac);font-weight:700;padding:0 10px;font-size:15px}
+.done{opacity:.5;padding-right:10px}.done::after{content:'';position:absolute;left:0;right:10px;top:50%;border-top:1.5px solid var(--ink)}
+.go{display:flex;width:100%;justify-content:space-between;align-items:center;background:var(--card);border-radius:14px;padding:12px 16px;margin-top:10px;text-align:left}.go small{display:block;color:var(--dim);font-size:13px}
+.sh{position:absolute;inset:0;background:#0006;display:flex;align-items:flex-end}.sh[hidden]{display:none}
+.sh>div{background:var(--bg);width:100%;border-radius:20px 20px 0 0;padding:20px 18px 26px;text-align:center}
+.sh .big{margin:4px 0 14px}.pay{width:100%;background:var(--ac);color:var(--on);border-radius:13px;font-weight:700}.no{width:100%;color:var(--ac)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>A cleaner To-Pay</h1>
+<p class="lead">Two versions you can tap. Try the buttons at the top, then Pay on a row. In both, Pay is on the row itself, so you no longer open a page first. Names and amounts are samples, and nothing is built yet.</p>
+<div class="two">
+<section><h2>A. The same three tabs, calmer</h2><p class="why">Bills, Debts and Loans stay apart. A small red number shows where something is late.</p><div class="ph" id="A"></div>
+<ul><li>Closest to what you know today.</li><li>You still look in three places to see everything due.</li></ul></section>
+<section><h2>B. Everything in one list (my suggestion)</h2><p class="why">Bills, debts and loans together, the most urgent first, with one total. Tap Bills, Debts or Loans to see only those.</p><div class="ph" id="B"></div>
+<ul><li>One look tells you what to pay next.</li><li>The list is longer, and it takes a few days to get used to.</li></ul></section>
+</div></main><script>{
+const items=[['Water','Bills',640,'Dec 18',0],['Lender','Debts',1500,'Dec 20',0,9000],['Electricity','Bills',3150,'Dec 26',1],['Motorcycle','Loans',4200,'Dec 27',1],['Music','Bills',299,'Dec 28',1],['Friend','Debts',2000,'Dec 30',1],['Rent','Bills',7000,'Jan 5',2],['Car','Loans',9500,'Jan 16',2],['Internet','Bills',1899,'Dec 3',3]];
+const one={Bills:'Bill',Debts:'Debt',Loans:'Loan'},P=n=>'₱'+n.toLocaleString('en-US'),heads=['Past due','This week','Coming up'];
+for(const id of['A','B']){
+ const el=document.getElementById(id),all=id==='B',list=items.map(x=>[...x]);let tab=all?'All':'Bills',top=0;
+ const draw=(focus)=>{
+  const mine=list.filter(x=>tab==='All'||x[1]===tab),left=mine.filter(x=>x[4]<2),paid=mine.filter(x=>x[4]===3),s=a=>a.reduce((n,x)=>n+x[2],0),L=s(left),D=s(paid);
+  const tabs=(all?['All']:[]).concat('Bills','Debts','Loans').map(t=>{const n=list.filter(x=>x[1]===t&&x[4]===0).length;return`<button data-t="${t}" class="${t===tab?'on':''}" aria-pressed="${t===tab}">${t}${!all&&n?`<span class="n" aria-label="${n} past due">${n}</span>`:''}</button>`}).join('');
+  const sub=x=>`${x[4]===0?'Was due':x[4]===3?'Paid':'Due'} ${x[3]}${tab==='All'?' · '+one[x[1]]:''}`;
+  const amt=x=>`<div class="a">${P(x[2])}${x[5]?`<small>of ${P(x[5])}</small>`:''}</div>`;
+  el.innerHTML=`<div class="sc"><p class="t">To-Pay</p><div class="${all?'chips':'seg'}">${tabs}</div>
+  <div class="sum"><p>Still to pay this month</p><div class="big">${P(L)}</div><div class="bar"><i style="width:${L+D?D/(L+D)*100:0}%"></i></div><p>${P(D)} paid · ${left.length} left</p></div>
+  ${tab==='All'||tab==='Bills'?'<div class="go"><div>Subscriptions<small>1 active · ₱299 a month</small></div><span aria-hidden="true">›</span></div>':''}
+  ${heads.map((h,k)=>{const r=mine.filter(x=>x[4]===k);return r.length?`<div class="h ${k?'':'late'}">${h}<span>${P(s(r))}</span></div><div class="g">${r.map(x=>`<div class="r"><div><b>${x[0]}</b><small>${sub(x)}</small></div>${amt(x)}<button data-p="${list.indexOf(x)}" aria-label="Pay ${x[0]}">Pay</button></div>`).join('')}</div>`:''}).join('')}
+  ${paid.length?`<div class="h">Paid this month<span>${P(D)}</span></div><div class="g">${paid.map(x=>`<div class="r done"><div><b>${x[0]}</b><small>${sub(x)}</small></div>${amt(x)}</div>`).join('')}</div>`:''}</div><div class="sh" hidden></div>`;
+  el.firstChild.scrollTop=top;if(focus)el.querySelector(focus)?.focus();
+ };
+ el.addEventListener('click',e=>{const b=e.target.closest('button'),sh=el.querySelector('.sh');if(!b){if(e.target===sh)sh.hidden=true;return}
+  top=el.firstChild.scrollTop;
+  if(b.dataset.t){tab=b.dataset.t;top=0;draw(`[data-t="${tab}"]`)}
+  else if(b.dataset.p){const x=list[b.dataset.p];sh.innerHTML=`<div role="dialog" aria-label="Pay ${x[0]}"><strong>Pay ${x[0]}</strong><div class="big">${P(x[2])}</div><button class="pay" data-y="${b.dataset.p}">Pay from Bank</button><button class="no">Cancel</button></div>`;sh.hidden=false;sh.querySelector('.pay').focus()}
+  else if(b.dataset.y){const x=list[b.dataset.y];x[4]=3;x[3]='today';draw(`[data-t="${tab}"]`)}
+  else sh.hidden=true});
+ draw();
+}
+}</script></body></html>

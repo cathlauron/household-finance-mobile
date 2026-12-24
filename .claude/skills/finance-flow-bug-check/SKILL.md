@@ -220,6 +220,11 @@ until she picks.
 
 - 2026-12-24: **Cancelled means nothing owed.** A cancelled subscription never counts as money owed,
   whenever it was due; it shows as Cancelled and can be renewed anytime (subscriptions.ts).
+- 2026-12-24: **To-Pay is one list, the most urgent first** (mockup to-pay-cleaner B). It opens on
+  All: Past due, This week, Later this month, Coming up, No due date, Paid this month, with one
+  total. Bills, Debts and Loans show only their own. Pay is on every row. A new kind of thing to
+  pay goes in src/toPayList.ts, and the one total must stay the other lists' totals added up.
+  Every way of paying a bill, debt or loan uses PayNowSheet.
 - 2026-12-24: **A past due subscription is a cancelled one.** Not paid on its due date: cancelled by
   itself the day after (worked out, never saved). Only with the Subscription switch on; bills stay overdue.
 - 2026-12-24: **Paying a debt's full amount finishes it** (paysOffDebt). It keeps repeating only when less

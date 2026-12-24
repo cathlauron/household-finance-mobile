@@ -23,6 +23,7 @@ import KindSwitch, { SwitchLine } from '../components/KindSwitch';
 import FormSwapFade, { dipFormFields } from '../components/FormSwapFade';
 import { MarkedLabel } from '../components/MarkedLabel';
 import PayRow from '../components/PayRow';
+import { payNow } from '../payNow';
 import PriorityPick from '../components/PriorityPick';
 import { Priority, priorityRank } from '../priority';
 import { getOverdueItems } from '../overdue';
@@ -667,13 +668,15 @@ function LoansScreen({ openLoanId, openLoanNonce, onOpenHandled, formOnly, onFor
                 testID={`loan-row-${loan.id}`}
                 glow={arrived === loan.id}
                 addedBy={loan.addedBy}
-                icon={loan.direction === 'lent' ? 'arrow-redo-outline' : 'business-outline'}
+                // Money lent is logged on its page; a paid-off loan has nothing to pay.
+                onPay={loan.direction !== 'lent' && remaining > 0 ? () => payNow('loan', loan.id) : undefined}
+                payTestID={`pay-now-${loan.id}`}
                 title={loan.name || 'Untitled loan'}
                 sub={`${loan.direction === 'lent' ? 'You lent' : 'You borrowed'}${loanNextDue ? ` · next ${dateText(loanNextDue)}` : ''}`}
                 amount={formatPeso(remaining)}
                 amountColor={loan.direction === 'lent' ? colors.positive : overdueLoanIds.has(loan.id) ? colors.negative : colors.ink}
                 divider={rowIndex > 0}
-                badge={overdueLoanIds.has(loan.id) ? { text: 'Overdue', tone: 'overdue' } : undefined}
+                badge={overdueLoanIds.has(loan.id) ? { text: 'Past due', tone: 'overdue' } : undefined}
                 priority={loan.priority}
                 onPress={() => navigation.navigate('PayDetail', { kind: 'loan', id: loan.id })}
               />

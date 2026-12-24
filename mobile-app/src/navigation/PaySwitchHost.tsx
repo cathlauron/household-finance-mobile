@@ -9,7 +9,7 @@ import { goToMain } from './goToMain';
 import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useData } from '../DataContext';
-import { onToPaySwitchAdd, AddCarry, ToPaySub } from '../fabActions';
+import { getToPaySub, onToPaySwitchAdd, AddCarry, ToPaySub } from '../fabActions';
 import { requestToPayTab } from '../openToPayTabRequest';
 import { SHEET_CLOSE_WAIT } from '../components/BottomSheet';
 import { expectArrival } from '../arrivalFocus';
@@ -27,12 +27,19 @@ export default function PaySwitchHost() {
       onToPaySwitchAdd((sub, carry) => {
         const m = getModel();
         // So the list can find, light up and scroll to the new one after Add.
-        if (m) expectArrival(sub, (sub === 'bills' ? m.bills : sub === 'debts' ? m.debts : m.loans).map((x: { id: string }) => x.id));
+        // All three kinds, because To-Pay's All list shows them together.
+        if (m) expectArrival(sub, [...m.bills, ...m.debts, ...(m.loans || [])].map((x: { id: string }) => x.id));
         setForms((list) => [...list, { sub, carry, nonce: Date.now() }]);
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
+  // Cath, 2026-12-24 (one list): added from All, you stay on All and see it there. Money you
+  // lent isn't on All (nothing to pay), so that one shows on Loans.
+  function landingTab(sub: ToPaySub) {
+    const newest = getModel()?.loans?.slice(-1)[0];
+    return getToPaySub() !== 'all' || (sub === 'loans' && newest?.direction === 'lent') ? sub : 'all';
+  }
   // After its sheet has slid away, the extra form is let go.
   const end = (nonce: number) => setTimeout(() => setForms((list) => list.filter((f) => f.nonce !== nonce)), 500);
   return (
@@ -45,7 +52,7 @@ export default function PaySwitchHost() {
           // After the form has slid away, show that list (the new one slides in there).
           onAdded: () =>
             setTimeout(() => {
-              requestToPayTab(f.sub);
+              requestToPayTab(landingTab(f.sub));
               goToMain(navigation, { screen: 'To-Pay' });
             }, SHEET_CLOSE_WAIT),
         };

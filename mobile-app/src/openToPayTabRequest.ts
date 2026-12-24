@@ -7,7 +7,7 @@
 // If ToPayScreen hasn't mounted yet, nobody is listening, so the request is
 // kept as "pending" and ToPayScreen picks it up the moment it mounts.
 
-export type ToPayTab = 'bills' | 'debts' | 'loans';
+export type ToPayTab = 'all' | 'bills' | 'debts' | 'loans';
 type ToPayTabListener = (tab: ToPayTab) => void;
 
 const listeners = new Set<ToPayTabListener>();

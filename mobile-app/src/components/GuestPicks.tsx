@@ -8,7 +8,8 @@ import { Text } from './AppText';
 import GradientFill from './GradientFill';
 import { useTheme } from '../ThemeContext';
 import { useData } from '../DataContext';
-import { requestToPayAdd, setToPaySub } from '../fabActions';
+import { requestToPayAdd } from '../fabActions';
+import { requestToPayTab } from '../openToPayTabRequest';
 
 // Version 3 (approved Option B, canvas B6): on Home before there's an account, the things
 // picked in "What do you want help with?" become a short list of first steps.
@@ -38,7 +39,7 @@ export default function GuestPicks() {
 
   function open(go: 'bill' | 'debt' | 'savings' | 'spend') {
     if (go === 'bill' || go === 'debt') {
-      setToPaySub(go === 'bill' ? 'bills' : 'debts');
+      requestToPayTab(go === 'bill' ? 'bills' : 'debts');
       goToMain(navigation, { screen: 'To-Pay' });
       setTimeout(requestToPayAdd, 400);
     } else if (go === 'savings') {
