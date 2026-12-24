@@ -28,7 +28,7 @@ import { useTheme } from '../ThemeContext';
 import { useData } from '../DataContext';
 import { formatPeso, loanOutstandingBalance } from '../balanceProjection';
 import { getNextDueDate, recurringTypeLabel } from '../recurrence';
-import { currentCycle, paidCycles, markPaid, undoLastPayment, isCyclePaid, minimumDue } from '../billPayments';
+import { currentCycle, paidCycles, lastPayment, markPaid, undoLastPayment, isCyclePaid, minimumDue, paysOffDebt, finishDebt, reopenDebt } from '../billPayments';
 import { accountLabel } from '../transactionActions';
 import { getOverdueItems } from '../overdue';
 import { makeId } from '../utils';
@@ -69,6 +69,8 @@ function scheduleText(r: { recurringType?: string; dueDate?: Record<string, any>
   if (r.recurringType === 'custom') return r.customFreq ? `Every ${r.customFreq}` : 'Custom';
   return recurringTypeLabel(r.recurringType || '');
 }
+
+const FULLY_PAID_ASK = 'Yes: it stops showing as due. No: the next month stays due. To skip this question, fill in "Pay at least" in Edit.';
 
 export default function PayDetailScreen() {
   const { colors } = useTheme();
@@ -142,9 +144,23 @@ export default function PayDetailScreen() {
     try {
       await saveModel(next);
       if (savedLabel) showLeafTick(savedLabel);
+      return true;
     } catch {
       Alert.alert(...alertNotSaved('this payment'));
+      return false;
     }
+  }
+
+  // B-139 (Cath, 2026-12-24): ends a repeating debt. Always on the newest data.
+  function askFullyPaid(body: string) {
+    Alert.alert('Is this debt fully paid now?', body, [
+      { text: 'No, still paying', style: 'cancel' },
+      { text: 'Yes, fully paid', onPress: () => changeDebt((d) => finishDebt(d), 'Paid off') },
+    ]);
+  }
+  function changeDebt(change: (d: Debt) => Debt, label: string) {
+    const latest = getModel() ?? model;
+    if (latest) save({ ...latest, debts: latest.debts.map((d) => (d.id === id ? change(d) : d)) }, label);
   }
 
   // Version 2.2 (Cath): Delete at the bottom of the page, same as inside Edit.
@@ -181,6 +197,9 @@ export default function PayDetailScreen() {
   const cur = currentCycle(rec);
   const curPaid = cur ? isCyclePaid(cur) : true;
   const amount = num(cur?.amountDue);
+  const finished = kind === 'debt' ? (rec as Debt).finished : undefined;
+  // B-139: a repeating debt with a payment can be marked fully paid off (it came back after it).
+  const canFinish = kind === 'debt' && !finished && !curPaid && rec.recurringType !== 'onetime' && (rec.cycles || []).some((c) => num(c.amountPaid) > 0);
   // Debts: the least to pay this time (minimum + anything carried over).
   const minDue = kind === 'debt' ? minimumDue(rec, cur) : amount;
   const carried = num(cur?.carriedIn);
@@ -189,19 +208,19 @@ export default function PayDetailScreen() {
   const days = dueISO ? daysBetween(today, dueISO) : null;
   const overdue = !curPaid && days !== null && days < 0;
   const history = paidCycles(rec);
-  // Review 10-27: the payment Undo takes back is the one undoLastPayment picks (newest paid
+  // Review 10-27: the payment Undo takes back is the one undoLastPayment picks (logged last; without a time, newest paid
   // date, the later one on a tie), so its fee and its date are taken from that same one.
-  const lastPaid = (rec.cycles || []).reduce<(typeof rec.cycles)[number] | undefined>((a, c) => (num(c.amountPaid) > 0 && (!a || (c.paidDate || '') >= (a.paidDate || '')) ? c : a), undefined);
+  const lastPaid = lastPayment(rec);
   // Paid (or logged, for a back-dated payment) today: Undo stays available.
   // Code review 2026-10-27: a back-dated "Just record it" payment (no paidAt) logged today
   // can be undone too.
   const loggedToday = (() => {
-    const at = history[0]?.paidAt ?? history[0]?.loggedAt;
+    const at = lastPaid?.paidAt ?? lastPaid?.loggedAt;
     if (!at) return false;
     const d = new Date(at);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` === today;
   })();
-  const paidToday = history[0]?.paidDate === today || loggedToday;
+  const paidToday = lastPaid?.paidDate === today || loggedToday;
   const icon = kind === 'debt' ? 'people-outline' : (rec as Bill).isSubscription ? 'repeat' : 'flash-outline';
 
   // Last 6 months: what was paid each month, with this month's due amount if unpaid.
@@ -227,7 +246,10 @@ export default function PayDetailScreen() {
           <Ionicons name={icon as any} size={26} color={colors.gold} />
         </View>
         <Text style={styles.name}>{name}</Text>
-        <Text style={[styles.amount, { color: overdue ? colors.negative : colors.ink }]}>{formatPeso(amount)}</Text>
+        <Text style={[styles.amount, { color: overdue ? colors.negative : colors.ink }]}>{formatPeso(finished ? 0 : amount)}</Text>
+        {finished && (
+          <Text style={[styles.badge, { color: colors.positive, backgroundColor: colors.okBg }]}>Fully paid off {shortDate(finished.on)}</Text>
+        )}
         {/* Version 2.1 (canvas S3): a bill paid in parts shows what's new and what was carried. */}
         {kind === 'bill' && !curPaid && carried > 0 && (
           <View style={{ alignSelf: 'stretch', marginTop: 10, gap: 6 }}>
@@ -249,11 +271,11 @@ export default function PayDetailScreen() {
             {carried > 0 ? `includes ${formatPeso(carried)} carried over` : ''}
           </Text>
         )}
-        {paidToday ? (
+        {finished ? null : paidToday ? (
           <Text style={[styles.badge, { color: colors.positive, backgroundColor: colors.okBg }]}>
             {/* Cath 2026-10-27: a back-dated payment says its own date, not "today". */}
-            {history[0]?.paidDate === today ? 'Paid today' : `Paid ${shortDate(history[0]?.paidDate || today)}`}
-            {history[0]?.investEntryId ? ' · into the investment' : history[0]?.recordedOnly ? ' · recorded only' : history[0]?.paymentMethod ? ` from ${accountLabel(model, history[0].paymentMethod)}` : ''}
+            {lastPaid?.paidDate === today ? 'Paid today' : `Paid ${shortDate(lastPaid?.paidDate || today)}`}
+            {lastPaid?.investEntryId ? ' · into the investment' : lastPaid?.recordedOnly ? ' · recorded only' : lastPaid?.paymentMethod ? ` from ${accountLabel(model, lastPaid.paymentMethod)}` : ''}
           </Text>
         ) : dueISO && !curPaid ? (
           <Text style={[styles.badge, overdue ? { color: colors.negative, backgroundColor: colors.errorBg } : { color: colors.orange, backgroundColor: colors.warnBg }]}>
@@ -271,6 +293,21 @@ export default function PayDetailScreen() {
           >
             <GradientFill color={colors.buttonFill} strength={0.18} />
             <Text style={[styles.primaryText, { color: colors.onButton }]}>{regular ? 'Send' : 'Pay'}</Text>
+          </TouchableOpacity>
+        )}
+        {canFinish && (
+          <TouchableOpacity
+            testID="debt-finish"
+            style={[styles.primary, { backgroundColor: colors.navy1 }]}
+            onPress={() => askFullyPaid('It stops showing as due and won\'t come back next month. Your payments and balances stay the same.')}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.primaryText, { color: colors.gold }]}>Mark as fully paid off</Text>
+          </TouchableOpacity>
+        )}
+        {finished && (
+          <TouchableOpacity testID="debt-reopen" style={[styles.primary, { backgroundColor: colors.navy1 }]} onPress={() => changeDebt(reopenDebt, 'Due again')} accessibilityRole="button">
+            <Text style={[styles.primaryText, { color: colors.gold }]}>I still owe on this</Text>
           </TouchableOpacity>
         )}
         {/* H-48 (Cath, 2026-10-29): Undo only for 15 minutes after logging, then edit instead. */}
@@ -307,8 +344,9 @@ export default function PayDetailScreen() {
         partOption={kind === 'bill' ? { name, repeats: (rec as Bill).recurringType !== 'onetime' } : undefined}
         dueText={dueISO ? `Paying the ${shortDate(dueISO)} ${kind === 'bill' ? 'bill' : 'payment'}` : undefined}
         withReceipt
-        onConfirm={(pm, paidAmount, lateFee, date, takeOff, fee, receiptPhoto) => {
+        onConfirm={async (pm, paidAmount, lateFee, date, takeOff, fee, receiptPhoto) => {
           setPayOpen(false);
+          const ends = kind === 'debt' && lateFee <= 0 ? paysOffDebt(rec as Debt, paidAmount) : 'no';
           // Cath 2026-10-27 (canvas I1 "Every month"): money into an investment. The
           // investment gets it (from this account: a move, not spending); the regular
           // payment is kept as sent in its history only, so nothing counts twice.
@@ -327,24 +365,27 @@ export default function PayDetailScreen() {
           const feeTxnId = fee > 0 ? makeId('txn') : undefined;
           const next =
             kind === 'debt'
-              ? markPaid(rec, pm, date, paidAmount, lateFee, { feePaid: fee, feeTxnId, receiptPhoto })
+              ? markPaid(rec, pm, date, paidAmount, lateFee, { feePaid: fee, feeTxnId, receiptPhoto, finish: ends === 'yes' })
               : markPaid(rec, pm, date, paidAmount, 0, { feePaid: fee, feeTxnId, receiptPhoto });
           let updated = kind === 'bill' ? { ...model, bills: model.bills.map((b) => (b.id === id ? (next as Bill) : b)) } : { ...model, debts: model.debts.map((d) => (d.id === id ? (next as Debt) : d)) };
           // Cath 2026-10-27 (canvas R4): a fee paid with it is its own Fees entry.
           updated = withFeeEntry(updated, { amount: fee, label: name, date, paymentMethod: pm, id: feeTxnId });
           if (takeOff) updated = takeOffSavedBalance(updated, pm, paidAmount + fee);
-          save(updated, regular ? 'Sent' : paidAmount < amount ? 'Part paid' : 'Paid');
+          const ok = await save(updated, regular ? 'Sent' : ends === 'yes' ? 'Paid off' : paidAmount < amount ? 'Part paid' : 'Paid');
+          if (ok && ends === 'unsure') askFullyPaid(FULLY_PAID_ASK);
         }}
         // "Just record it": kept in History as paid, no account, nothing else changes.
-        onRecord={(paidAmount, fee, date, receiptPhoto) => {
+        onRecord={async (paidAmount, fee, date, receiptPhoto) => {
           setPayOpen(false);
+          const ends = kind === 'debt' ? paysOffDebt(rec as Debt, paidAmount) : 'no';
           const invId = kind === 'bill' ? (rec as Bill).investmentId : undefined;
           const entryId = invId ? makeId('invx') : undefined;
-          const next = markPaid(rec, undefined, date, paidAmount, 0, { recordedOnly: true, feePaid: fee, receiptPhoto, investEntryId: entryId });
+          const next = markPaid(rec, undefined, date, paidAmount, 0, { recordedOnly: true, feePaid: fee, receiptPhoto, investEntryId: entryId, finish: ends === 'yes' });
           let updated = kind === 'bill' ? { ...model, bills: model.bills.map((b) => (b.id === id ? (next as Bill) : b)) } : { ...model, debts: model.debts.map((d) => (d.id === id ? (next as Debt) : d)) };
           // Into an investment, no account: only the investment changes.
           if (invId && entryId) updated = withEntry(updated, invId, { id: entryId, date, type: 'add', amount: paidAmount, createdAt: Date.now() });
-          save(updated, 'Recorded');
+          const ok = await save(updated, 'Recorded');
+          if (ok && ends === 'unsure') askFullyPaid(FULLY_PAID_ASK);
         }}
       />
 

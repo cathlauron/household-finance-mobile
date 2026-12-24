@@ -590,3 +590,10 @@ category names come with the next build.
 1. Close the app fully and open it five times on Cath's phone, then put it away and come back five times.
 2. Add a bill on one phone: it shows on the other after opening it.
 3. Ask Claude "what problems did the app report?": each freeze says when it was and what was running.
+
+## 46. Paid off debts, and missed months (2026-12-24). Needs the next update.
+1. To-Pay, Debts, BillEase: tap "Mark as fully paid off", then "Yes, fully paid". It moves to "Paid off" and nothing is due on Home or the Calendar. Its History is all there.
+2. Pay a debt with only its monthly amount: it stays due for the next month.
+3. Pay a debt's full amount: with "Pay at least" filled in it moves to "Paid off" by itself; without it, the app asks "Is this debt fully paid now?".
+4. Open an item with a missed month (Bahay Bebi): the page says the older date, and Pay clears that month first.
+5. Look around: Undo a payment, and "I still owe on this" on a paid off debt.

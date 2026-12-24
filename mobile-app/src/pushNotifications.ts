@@ -20,7 +20,7 @@ import * as Notifications from 'expo-notifications';
 import { getPaydayNudgeTime } from './paydayTime';
 import { CHECK_IN_BODY, CHECK_IN_CATEGORY, CHECK_IN_TITLE, checkInTimes } from './checkIn';
 import { getCheckInTime, getQuietDay } from './checkInStore';
-import { currentCycle } from './billPayments';
+import { latestOpenCycle } from './billPayments';
 import { SchedulableTriggerInputTypes } from 'expo-notifications';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -82,7 +82,7 @@ function nextWeeklyOccurrence(weekday: number, hour: number, now: Date): Date {
 }
 
 function billOutstanding(bill: Bill): number {
-  const c = currentCycle(bill);
+  const c = latestOpenCycle(bill);
   if (!c) return 0;
   const due = typeof c.amountDue === 'number' ? c.amountDue : 0;
   const paid = typeof c.amountPaid === 'number' ? c.amountPaid : 0;
