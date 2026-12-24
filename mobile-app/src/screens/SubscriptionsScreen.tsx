@@ -106,7 +106,7 @@ export default function SubscriptionsScreen() {
     const sub =
       kind === 'cancelled'
         ? notPaidOn
-          ? `Not paid on ${short(notPaidOn)}${saves > 0 ? ` · saves ${formatPeso(saves).replace('.00', '')} a month` : ''}`
+          ? `Not paid on ${short(notPaidOn)}`
           : saves > 0
           ? `Saves ${formatPeso(saves).replace('.00', '')} a month${b.cancelledOn ? ` since ${MONTHS[new Date(b.cancelledOn + 'T00:00:00').getMonth()]}` : ''}`
           : `Stopped${b.cancelledOn ? ` ${short(b.cancelledOn)}` : ''}`
