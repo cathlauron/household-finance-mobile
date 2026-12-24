@@ -452,18 +452,22 @@ const monthEventsCache = new WeakMap<object, Map<string, Record<number, Calendar
 function dueDaysInMonth(record: Bill | Debt, year: number, monthIndex: number): number[] {
   const ym = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
   const rounds = (withMissed(record).cycles || []).filter((c) => typeof c.dueDate === 'string' && c.dueDate.startsWith(ym));
+  // B-150: only the latest one is owed, so the days it was missed before aren't due.
+  const from = record.oneAtATime && record.recurringType !== 'onetime' ? toISO(new Date()) : '';
+  const repeats = () => nextOccurrenceInMonth(record, year, monthIndex).map((day) => ({ day, iso: toISO(new Date(year, monthIndex, day)) })).filter((r) => r.iso >= from && !isNotOwed(record, r.iso));
   if (rounds.length > 0) {
+    // H-102: more often than once a month (weekly, every 2 weeks), the later ones that month are
+    // due as well.
+    const newest = rounds.map((c) => c.dueDate).sort().pop()!;
+    const later = record.recurringType === 'custom' ? repeats().filter((r) => r.iso > newest).map((r) => r.day) : [];
     const days = rounds
       .filter((c) => !isCyclePaid(c))
       .map((c) => parseInt(c.dueDate.slice(8, 10), 10))
       .filter((d) => d >= 1);
-    return Array.from(new Set(days)).sort((a, b) => a - b);
+    return Array.from(new Set([...days, ...later])).sort((a, b) => a - b);
   }
   const paidUpTo = lastPaidDueDate(record);
-  return nextOccurrenceInMonth(record, year, monthIndex).filter((day) => {
-    const iso = toISO(new Date(year, monthIndex, day));
-    return !(paidUpTo && iso <= paidUpTo) && !isNotOwed(record, iso); // B-149
-  });
+  return repeats().filter((r) => !(paidUpTo && r.iso <= paidUpTo)).map((r) => r.day);
 }
 
 // B-145: what one due date asks for. A saved round asks for its own unpaid part; a later

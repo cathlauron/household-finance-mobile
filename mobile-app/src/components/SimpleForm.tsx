@@ -275,13 +275,13 @@ export function PickerRow({
   );
 }
 
-export function SwitchRow({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+export function SwitchRow({ label, value, onChange, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; testID?: string }) {
   const { colors } = useTheme();
   const s = rowStyles(colors);
   return (
     <View style={s.row}>
       <Text style={[s.label, { flex: 1 }]}>{label}</Text>
-      <AppSwitch value={value} onValueChange={(v) => { hapticSelection(); onChange(v); }} trackColor={{ true: colors.buttonFill, false: colors.navy4 }} />
+      <AppSwitch testID={testID} value={value} onValueChange={(v) => { hapticSelection(); onChange(v); }} trackColor={{ true: colors.buttonFill, false: colors.navy4 }} />
     </View>
   );
 }

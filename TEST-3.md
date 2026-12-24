@@ -620,3 +620,10 @@ category names come with the next build.
 3. Tap Not owed beside a missed month, then "Not owed": it leaves the list and the total, and shows in History.
 4. In History tap Put back: the month is owed again.
 5. Look around: Left to Spend, the bell and the Calendar agree with To-Pay. A subscription that is past due still says Cancelled.
+
+## 50. Only the latest one is owed, and less freezing (2026-12-24). Needs the next update.
+1. To-Pay, Bahay Bebi, Edit: switch "Missed ones add up" off and Save. It asks for one payment, on its latest date, and Still to pay goes down with it.
+2. Calendar: Bahay Bebi is on its latest date and every 2 weeks after it. The older missed dates are gone.
+3. Pay it: the next one is two weeks later. Undo: the same one is owed again, only once.
+4. Something weekly or every 2 weeks shows on each of its dates in a month.
+5. Open Transactions, then go to To-Pay straight away, a few times: it opens without waiting.

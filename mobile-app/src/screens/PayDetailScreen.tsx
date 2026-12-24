@@ -68,12 +68,13 @@ function shortDate(iso: string): string {
 function daysBetween(a: string, b: string): number {
   return Math.round((new Date(b + 'T00:00:00').getTime() - new Date(a + 'T00:00:00').getTime()) / 86400000);
 }
+const EVERY: Record<string, string> = { daily: 'Every day', weekly: 'Every week', biweekly: 'Every 2 weeks', monthly: 'Every month', yearly: 'Every year' };
 function scheduleText(r: { recurringType?: string; dueDate?: Record<string, any>; customFreq?: string }): string {
   const d = r.dueDate || {};
   if (r.recurringType === 'monthly') return d.day ? `Every month on the ${d.day === 'last' ? 'last day' : d.day}` : 'Every month';
   if (r.recurringType === 'annual') return d.month && d.day ? `Every year on ${MONTHS[(d.month as number) - 1]} ${d.day}` : 'Every year';
   if (r.recurringType === 'onetime') return 'One time';
-  if (r.recurringType === 'custom') return r.customFreq ? `Every ${r.customFreq}` : 'Custom';
+  if (r.recurringType === 'custom') return EVERY[r.customFreq || ''] ?? 'Custom';
   return recurringTypeLabel(r.recurringType || '');
 }
 

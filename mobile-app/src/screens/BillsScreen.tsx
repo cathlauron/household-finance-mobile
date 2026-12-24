@@ -33,7 +33,7 @@ import { makeId } from '../utils';
 import DateField from '../components/DateField';
 import Button from '../components/Button';
 import { getOverdueItems } from '../overdue';
-import { latestOpenCycle, withEditedCurrentCycle, isCyclePaid, paidCycles } from '../billPayments';
+import { latestOpenCycle, withEditedCurrentCycle, settled, isCyclePaid, paidCycles } from '../billPayments';
 import { paymentToPlace, placePayment } from '../billPayments';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
 import PayRow from '../components/PayRow';
@@ -206,6 +206,9 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
     clearFieldError();
   }, [amountInput, nameInput, dayInput, monthInput, onetimeDateInput, recurTypeInput, modalOpen, clearFieldError]);
 
+  // B-150: off = missed ones never add up, only the latest is owed.
+  const [addsUpInput, setAddsUpInput] = useState(true);
+
   // Version 3 (M4): paid, then the due date moved: ask which bill the payment was for.
   const [placeAsk, setPlaceAsk] = useState<PlacePaymentAsk>(null);
 
@@ -230,6 +233,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
     setNotesInput('');
     setSubscriptionInput(false);
     setRegularInput(false);
+    setAddsUpInput(true);
     setPaymentMethodInput(undefined);
     setRecurTypeInput('onetime');
     setCustomFreqInput('monthly');
@@ -267,6 +271,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
     setNotesInput(bill.notes || '');
     setSubscriptionInput(!!bill.isSubscription);
     setRegularInput(!!bill.regular);
+    setAddsUpInput(!bill.oneAtATime);
     setPaymentMethodInput(latestOpenCycle(bill)?.paymentMethod);
     const rt = (bill.recurringType as RecurringType) || 'onetime';
     setRecurTypeInput(RECUR_TYPES.includes(rt) ? rt : 'onetime');
@@ -386,7 +391,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
           b.recurringType !== recurTypeInput ||
           JSON.stringify(b.dueDate || {}) !== JSON.stringify(dueDate) ||
           (dueNowInput !== dueNowOriginal && !!curC && !isCyclePaid(curC) && !!dueNowISO && curC.dueDate !== dueNowISO);
-        const cycles: BillCycle[] = withEditedCurrentCycle(b.cycles, { amountDue: Math.round((parsedAmount + carriedEdit) * 100) / 100, paymentMethod: paymentMethodInput }, dueNowISO, scheduleChanged);
+        const cycles: BillCycle[] = withEditedCurrentCycle(scheduleChanged ? settled(b).cycles : b.cycles, { amountDue: Math.round((parsedAmount + carriedEdit) * 100) / 100, paymentMethod: paymentMethodInput }, dueNowISO, scheduleChanged);
         return {
           ...b,
           name: trimmedName,
@@ -404,6 +409,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
           // form should never silently reset an already-cancelled bill.
           subscriptionStatus: subscriptionInput ? (b.subscriptionStatus || 'active') : b.subscriptionStatus,
           regular: regularInput || undefined,
+          oneAtATime: !addsUpInput || undefined,
         };
       });
     } else {
@@ -424,6 +430,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
         isSubscription: subscriptionInput,
         subscriptionStatus: subscriptionInput ? 'active' : undefined,
         ...(regularInput ? { regular: true } : {}),
+        ...(addsUpInput ? {} : { oneAtATime: true }),
       };
       updated.bills = [...updated.bills, newBill];
     }
@@ -756,6 +763,15 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
           </FormGroup>
 
           <FormGroup>
+            {/* B-150: only something that repeats can be missed (a missed subscription is cancelled). */}
+            {recurTypeInput !== 'onetime' && !subscriptionInput && (
+              <View>
+                <SwitchRow testID="missed-add-up" label="Missed ones add up" value={addsUpInput} onChange={setAddsUpInput} />
+                <Text style={{ fontSize: 13, lineHeight: 18, color: colors.inkDim, paddingHorizontal: 16, paddingBottom: 12 }}>
+                  {addsUpInput ? 'Every one you miss is owed until you pay it.' : 'Only the latest one is owed, however many you miss.'}
+                </Text>
+              </View>
+            )}
             {/* 2.2 (Cath): when to tick it. One piece with the switch, so no line runs
                 between the switch and its example (the line clashed with the text). */}
             <View>

@@ -108,3 +108,46 @@ test('B-149: the Bills and Debts lists say how many are unpaid', async () => {
   setUp('debt');
   expect((await draw('DebtsScreen')).getByText('3 unpaid, ₱6,900')).toBeTruthy();
 });
+
+// B-150 (Cath: "Every 2 weeks, never adds up"): the switch on the form, saved both ways.
+test.each(['bill', 'debt'] as const)('B-150: "Missed ones add up" switched off on a %s owes only the latest', async (kind) => {
+  const Screen = require(`../src/screens/${kind === 'bill' ? 'BillsScreen' : 'DebtsScreen'}`).default;
+  const list = (m: any) => (kind === 'bill' ? m.bills : m.debts);
+  const flip = async () => {
+    const f = render(<ThemeProvider><Screen formOnly {...(kind === 'bill' ? { openBillId: 'b1' } : { openDebtId: 'b1' })} onFormClosed={() => {}} /></ThemeProvider>);
+    await act(async () => {});
+    fireEvent(f.getByTestId('missed-add-up'), 'valueChange', !!list(mockModel)[0].oneAtATime);
+    await act(async () => { fireEvent.press(f.getByText('Save')); });
+    f.unmount();
+    mockModel = mockSaved;
+  };
+  setUp(kind);
+  await flip();
+  expect(list(mockSaved)[0]).toMatchObject({ oneAtATime: true, cycles: [{ id: 'old', dueDate: iso(-2) }] });
+  const one = await draw();
+  expect(one.queryByText('3 unpaid months')).toBeNull();
+  expect(one.queryByText('₱6,900.00')).toBeNull();
+  expect(one.getAllByText('₱2,300.00').length).toBeGreaterThan(0);
+  one.unmount();
+  // On again: all three are owed again.
+  await flip();
+  expect(list(mockSaved)[0].oneAtATime).toBeUndefined();
+  expect((await draw()).getByText('3 unpaid months')).toBeTruthy();
+});
+
+test('B-150: the switch is only there for something that repeats and is not a subscription', async () => {
+  const Screen = require('../src/screens/BillsScreen').default;
+  for (const more of [{ recurringType: 'onetime', dueDate: { date: iso(0) } }, { isSubscription: true }]) {
+    setUp('bill', more);
+    const f = render(<ThemeProvider><Screen formOnly openBillId="b1" onFormClosed={() => {}} /></ThemeProvider>);
+    await act(async () => {});
+    expect(f.getByText('Save')).toBeTruthy();
+    expect(f.queryByTestId('missed-add-up')).toBeNull();
+    f.unmount();
+  }
+});
+
+test('an every-2-weeks bill says so on its page, not "Every biweekly"', async () => {
+  setUp('bill', { recurringType: 'custom', customFreq: 'biweekly', customStartDate: iso(-2), dueDate: {} });
+  expect((await draw()).getByText('Every 2 weeks')).toBeTruthy();
+});

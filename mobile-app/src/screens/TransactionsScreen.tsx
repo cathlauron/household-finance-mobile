@@ -9,7 +9,7 @@ import ErrorNote from '../components/ErrorNote';
 import { notSaved, alertNotDeleted } from '../messages';
 import { useArrival } from '../useArrival';
 import ArrivalGlow from '../components/ArrivalGlow';
-import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
+import React, { startTransition, useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { showLeafTick } from '../components/LeafTick';
 import { daySignature } from '../dayRows';
 import { afterSlide } from '../afterSlide';
@@ -195,7 +195,7 @@ const findSavingsGoalIdForTransaction = findBillIdForTransaction;
 // opens): this tab is built behind Home in one go, and it used to draw 60 whole days in it.
 const FIRST_ROWS = 60;
 const FIRST_ROWS_HIDDEN = 20;
-const ROWS_PER_BATCH = 50;
+const ROWS_PER_BATCH = 25; // B-151: 50 held a phone up for 0.4 s
 const BATCH_GAP_MS = 120;
 
 export default function TransactionsScreen({
@@ -472,7 +472,8 @@ export default function TransactionsScreen({
     if (!tabShowing || rowsShown === Infinity) return;
     // Everything is drawn: from now on new rows simply join, none waits for a next batch.
     const all = daysShown >= days.length;
-    const t = setTimeout(() => setRowsShown((n) => (all ? Infinity : n + ROWS_PER_BATCH)), BATCH_GAP_MS);
+    // B-151: as background work, so a tap or a move to another tab never waits for it.
+    const t = setTimeout(() => startTransition(() => setRowsShown((n) => (all ? Infinity : n + ROWS_PER_BATCH))), BATCH_GAP_MS);
     return () => clearTimeout(t);
   }, [rowsShown, daysShown, days.length, tabShowing]);
   const drawDay = useCallback((day: (typeof days)[number]) => {

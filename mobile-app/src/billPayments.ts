@@ -26,7 +26,7 @@ export function isCyclePaid(c: BillCycle): boolean {
 // already has some money on it, or has no amount, keeps the older rule (latestOpenCycle).
 export function currentCycle(record: CycleRecord): BillCycle | undefined {
   let oldest: BillCycle | undefined;
-  for (const c of withoutNotOwed(record).cycles || []) {
+  for (const c of settled(record).cycles || []) {
     if (!c.dueDate || num(c.amountDue) <= 0 || num(c.amountPaid) > 0) continue;
     if (!oldest || c.dueDate < oldest.dueDate) oldest = c;
   }
@@ -36,7 +36,7 @@ export function currentCycle(record: CycleRecord): BillCycle | undefined {
 // The last unpaid cycle, or the newest cycle if all are paid: the one the edit forms change
 // (withEditedCurrentCycle) and reminders are about.
 export function latestOpenCycle(record: CycleRecord): BillCycle | undefined {
-  const cycles = withoutNotOwed(record).cycles || [];
+  const cycles = settled(record).cycles || [];
   for (let i = cycles.length - 1; i >= 0; i--) if (!isCyclePaid(cycles[i])) return cycles[i];
   return cycles[cycles.length - 1];
 }
@@ -137,13 +137,13 @@ const missedCache = new WeakMap<object, { today: string; view: CycleRecord }>();
 export function withMissed<T extends CycleRecord>(record: T, today: string = todayISO()): T {
   const hit = missedCache.get(record);
   if (hit && hit.today === today) return hit.view as T;
-  const view = missedNow(withoutNotOwed(record), today);
+  const view = missedNow(settled(record, today), today);
   missedCache.set(record, { today, view });
   return view;
 }
 
 function missedNow<T extends CycleRecord>(record: T, today: string): T {
-  if (record.recurringType === 'onetime' || (record as Bill).isSubscription) return record;
+  if (record.recurringType === 'onetime' || (record as Bill).isSubscription || record.oneAtATime) return record;
   let newest: BillCycle | undefined;
   for (const c of record.cycles || []) if (c.dueDate && (!newest || c.dueDate > newest.dueDate)) newest = c;
   if (!newest || newest.dueDate >= today || isCyclePaid(newest)) return record;
@@ -186,11 +186,37 @@ export function openRounds(record: CycleRecord, untilISO: string, today: string 
 // The record without the saved rounds that are marked Not owed. If none is left waiting, the next
 // one takes its place, the way paying does. (Read everywhere, as two phones marking different
 // months can leave a marked round saved.)
-const notOwedCache = new WeakMap<object, CycleRecord>();
-function withoutNotOwed<T extends CycleRecord>(record: T): T {
+const settledCache = new WeakMap<object, { today: string; out: CycleRecord }>();
+export function settled<T extends CycleRecord>(record: T, today: string = todayISO()): T {
+  if (!record.notOwed && !record.oneAtATime) return record;
+  const hit = settledCache.get(record);
+  if (hit && hit.today === today) return hit.out as T;
+  const out = latestOnly(dropNotOwed(record), today);
+  settledCache.set(record, { today, out });
+  return out;
+}
+
+// B-150 (Cath, 2026-12-24: "bahay bebi should only be counted once", "Every 2 weeks, never adds
+// up"): the one unpaid round is always the latest one due. A newer one takes the place of the one
+// missed before it, so paying it clears everything.
+function latestOnly<T extends CycleRecord>(record: T, today: string): T {
+  if (!record.oneAtATime || record.recurringType === 'onetime' || (record as Bill).isSubscription) return record;
+  const open = (record.cycles || []).filter((c) => !!c.dueDate && !isCyclePaid(c) && num(c.amountDue) > 0 && num(c.amountPaid) <= 0).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
+  if (!open.length) return record;
+  const due = open.filter((c) => c.dueDate <= today);
+  const keep = due.length ? due[due.length - 1] : open[0];
+  let at = keep.dueDate;
+  for (let guard = 0; guard < 400; guard++) {
+    const next = followingDue(record, at);
+    if (!next || next > today) break;
+    at = next;
+  }
+  if (open.length === 1 && at === keep.dueDate) return record;
+  return { ...record, cycles: record.cycles.filter((c) => c === keep || !open.includes(c)).map((c) => (c === keep ? { ...c, dueDate: at } : c)) };
+}
+
+function dropNotOwed<T extends CycleRecord>(record: T): T {
   if (!record.notOwed) return record;
-  const hit = notOwedCache.get(record);
-  if (hit) return hit as T;
   const off = (record.cycles || []).filter((c) => !isCyclePaid(c) && num(c.amountPaid) <= 0 && !!record.notOwed![c.dueDate]);
   const last = off.sort((a, b) => (a.dueDate < b.dueDate ? 1 : -1))[0];
   let out = record;
@@ -199,16 +225,16 @@ function withoutNotOwed<T extends CycleRecord>(record: T): T {
     const due = out.cycles.some((c) => !isCyclePaid(c) && num(c.amountDue) > 0) ? null : followingDue(out, last.dueDate);
     if (due) out = { ...out, cycles: [...out.cycles, newRound(out, due, cents(num(last.amountDue) - num(last.carriedIn)), last)] };
   }
-  notOwedCache.set(record, out);
   return out;
 }
 
 // "Not owed" on one missed month.
-export function markNotOwed<T extends CycleRecord>(record: T, dueISO: string, today: string = todayISO()): T {
+export function markNotOwed<T extends CycleRecord>(before: T, dueISO: string, today: string = todayISO()): T {
+  const record = before.oneAtATime ? settled(before, today) : before;
   const round = dueISO < today ? openRounds(record, dueISO, today).find((c) => c.dueDate === dueISO && num(c.amountPaid) <= 0) : undefined;
-  if (!round) return record;
+  if (!round) return before;
   const saved = record.cycles.includes(round);
-  return withoutNotOwed({
+  return settled({
     ...record,
     notOwed: { ...record.notOwed, [dueISO]: { amount: num(round.amountDue), on: today, ...(saved ? { cycle: round } : {}) } },
   });
@@ -273,7 +299,7 @@ export function markPaid<T extends CycleRecord>(
   // Cath, 2026-10-27 (canvas R2): `receiptPhoto`: a receipt kept with this payment.
   opts: { recordedOnly?: boolean; feePaid?: number; feeTxnId?: string; receiptPhoto?: string; investEntryId?: string; finish?: boolean } = {}
 ): T {
-  const record = withoutNotOwed(saved);
+  const record = settled(saved);
   const cur = currentCycle(record);
   if (!cur || isCyclePaid(cur)) return record;
   const due = num(cur.amountDue);
