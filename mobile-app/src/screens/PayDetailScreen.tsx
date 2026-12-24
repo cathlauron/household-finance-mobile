@@ -28,7 +28,7 @@ import { useTheme } from '../ThemeContext';
 import { useData } from '../DataContext';
 import { formatPeso, loanOutstandingBalance } from '../balanceProjection';
 import { getNextDueDate, recurringTypeLabel } from '../recurrence';
-import { currentCycle, paidCycles, markPaid, undoLastPayment, isCyclePaid, minimumDue } from '../billPayments';
+import { currentCycle, paidCycles, lastPayment, markPaid, undoLastPayment, isCyclePaid, minimumDue } from '../billPayments';
 import { accountLabel } from '../transactionActions';
 import { getOverdueItems } from '../overdue';
 import { makeId } from '../utils';
@@ -189,19 +189,19 @@ export default function PayDetailScreen() {
   const days = dueISO ? daysBetween(today, dueISO) : null;
   const overdue = !curPaid && days !== null && days < 0;
   const history = paidCycles(rec);
-  // Review 10-27: the payment Undo takes back is the one undoLastPayment picks (newest paid
+  // Review 10-27: the payment Undo takes back is the one undoLastPayment picks (logged last; without a time, newest paid
   // date, the later one on a tie), so its fee and its date are taken from that same one.
-  const lastPaid = (rec.cycles || []).reduce<(typeof rec.cycles)[number] | undefined>((a, c) => (num(c.amountPaid) > 0 && (!a || (c.paidDate || '') >= (a.paidDate || '')) ? c : a), undefined);
+  const lastPaid = lastPayment(rec);
   // Paid (or logged, for a back-dated payment) today: Undo stays available.
   // Code review 2026-10-27: a back-dated "Just record it" payment (no paidAt) logged today
   // can be undone too.
   const loggedToday = (() => {
-    const at = history[0]?.paidAt ?? history[0]?.loggedAt;
+    const at = lastPaid?.paidAt ?? lastPaid?.loggedAt;
     if (!at) return false;
     const d = new Date(at);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` === today;
   })();
-  const paidToday = history[0]?.paidDate === today || loggedToday;
+  const paidToday = lastPaid?.paidDate === today || loggedToday;
   const icon = kind === 'debt' ? 'people-outline' : (rec as Bill).isSubscription ? 'repeat' : 'flash-outline';
 
   // Last 6 months: what was paid each month, with this month's due amount if unpaid.
@@ -252,8 +252,8 @@ export default function PayDetailScreen() {
         {paidToday ? (
           <Text style={[styles.badge, { color: colors.positive, backgroundColor: colors.okBg }]}>
             {/* Cath 2026-10-27: a back-dated payment says its own date, not "today". */}
-            {history[0]?.paidDate === today ? 'Paid today' : `Paid ${shortDate(history[0]?.paidDate || today)}`}
-            {history[0]?.investEntryId ? ' · into the investment' : history[0]?.recordedOnly ? ' · recorded only' : history[0]?.paymentMethod ? ` from ${accountLabel(model, history[0].paymentMethod)}` : ''}
+            {lastPaid?.paidDate === today ? 'Paid today' : `Paid ${shortDate(lastPaid?.paidDate || today)}`}
+            {lastPaid?.investEntryId ? ' · into the investment' : lastPaid?.recordedOnly ? ' · recorded only' : lastPaid?.paymentMethod ? ` from ${accountLabel(model, lastPaid.paymentMethod)}` : ''}
           </Text>
         ) : dueISO && !curPaid ? (
           <Text style={[styles.badge, overdue ? { color: colors.negative, backgroundColor: colors.errorBg } : { color: colors.orange, backgroundColor: colors.warnBg }]}>

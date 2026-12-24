@@ -35,7 +35,7 @@ import { makeId } from '../utils';
 import DateField from '../components/DateField';
 import Button from '../components/Button';
 import { getOverdueItems } from '../overdue';
-import { currentCycle, withEditedCurrentCycle, isCyclePaid, wasPaidThisMonth, paidCycles } from '../billPayments';
+import { currentCycle, latestOpenCycle, withEditedCurrentCycle, isCyclePaid, wasPaidThisMonth, paidCycles } from '../billPayments';
 import { paymentToPlace, placePayment } from '../billPayments';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
 import PayRow from '../components/PayRow';
@@ -265,16 +265,16 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
     setCategoryInput(bill.category || '');
     // Version 2.1: when part of last bill was carried over, the form asks only for the new
     // charges and adds the carried amount back itself.
-    const curCycle = currentCycle(bill);
+    const curCycle = latestOpenCycle(bill);
     const carried = curCycle && !isCyclePaid(curCycle) ? Number(curCycle.carriedIn) || 0 : 0;
     setCarriedEdit(carried);
-    const newCharges = Math.round((billAmount(bill) - carried) * 100) / 100;
+    const newCharges = Math.round(((Number(curCycle?.amountDue) || 0) - carried) * 100) / 100;
     setAmountInput(newCharges <= 0 ? '' : newCharges);
     setPriorityInput(bill.priority || '');
     setNotesInput(bill.notes || '');
     setSubscriptionInput(!!bill.isSubscription);
     setRegularInput(!!bill.regular);
-    setPaymentMethodInput(currentCycle(bill)?.paymentMethod);
+    setPaymentMethodInput(latestOpenCycle(bill)?.paymentMethod);
     const rt = (bill.recurringType as RecurringType) || 'onetime';
     setRecurTypeInput(RECUR_TYPES.includes(rt) ? rt : 'onetime');
     {
@@ -289,7 +289,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
     setDayInput(d.day ? String(d.day) : '');
     setMonthInput(d.month ? String(d.month) : '');
     {
-      const c = currentCycle(bill);
+      const c = latestOpenCycle(bill);
       const next = getNextDueDate(bill.recurringType || 'onetime', bill.dueDate);
       const nextIso = next ? `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}` : '';
       const was = c && !isCyclePaid(c) && c.dueDate ? c.dueDate : bill.recurringType && bill.recurringType !== 'onetime' ? nextIso : '';
@@ -388,7 +388,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
         if (b.id !== editingId) return b;
         // Redesign: keep paid history; only the current cycle changes, and its due date
         // only moves if the schedule changed.
-        const curC = currentCycle(b);
+        const curC = latestOpenCycle(b);
         const scheduleChanged =
           b.recurringType !== recurTypeInput ||
           JSON.stringify(b.dueDate || {}) !== JSON.stringify(dueDate) ||
@@ -443,7 +443,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
       const moved =
         !!before &&
         !!edited &&
-        (currentCycle(before)?.dueDate !== dueNowISO ||
+        (latestOpenCycle(before)?.dueDate !== dueNowISO ||
           before.recurringType !== edited.recurringType ||
           JSON.stringify(before.dueDate || {}) !== JSON.stringify(edited.dueDate || {}));
       const place = moved && edited ? paymentToPlace(edited, dueNowISO) : null;

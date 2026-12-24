@@ -1,0 +1,103 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fully paid off debts</title><meta name="claude:search" content="A mockup for a household budget app showing two ways to mark a repeating debt as fully paid off, with phone screens for the pay sheet, the debt's page and the Debts list.">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>
+:root{--t:#111;--m:#636366;--f:#AEAEB2;--l:#D1D1D6;--s:#F2F2F7;--c:#fff;--a:#B0234F;--at:#F6E3EA;--g:#1F7A3D;--gt:#E3F1E7;--r:#D70015;--rt:#FBE5E7;--bl:#1D63B8;--page:#E9E9EE;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--t:#fff;--m:#AEAEB2;--f:#636366;--l:#38383A;--s:#000;--c:#1C1C1E;--a:#F0668F;--at:#3A1A25;--g:#5FC48A;--gt:#15291D;--r:#FF6961;--rt:#3A1515;--bl:#6FB1F5;--page:#111113;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--t);font-family:'Nunito',sans-serif;line-height:1.4}
+main{max-width:1060px;margin:0 auto;padding:28px 16px 56px}
+h1{font-size:28px;margin:0 0 6px;font-weight:800}
+.lead{color:var(--m);margin:0 0 8px;max-width:70ch}
+section{margin-top:40px}
+section>h2{font-size:22px;margin:0 0 4px;font-weight:800}
+section>p{color:var(--m);margin:0 0 16px;max-width:70ch}
+.flow{display:flex;flex-wrap:wrap;gap:22px}
+.step{width:300px;max-width:100%}
+.step h3{font-size:14px;font-weight:800;margin:0 0 8px}
+.ph{position:relative;height:600px;background:var(--s);border:0.5px solid var(--l);border-radius:24px;overflow:hidden}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 8px;font-size:16px}
+.bar b{font-weight:700}.lk{color:var(--a)}
+.seg{display:flex;margin:4px 16px 10px;background:rgba(127,127,127,.14);border-radius:9px;padding:2px}
+.seg span{flex:1;text-align:center;font-size:13px;padding:5px 0;border-radius:7px;color:var(--t)}
+.seg .on{background:var(--c);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.amt{text-align:center;font-size:12px;color:var(--m)}
+.big{text-align:center;font-size:34px;font-weight:700;margin:2px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
+.chip{font-size:13px;padding:5px 10px;border-radius:14px;background:rgba(127,127,127,.12)}
+.chip.on{background:var(--at);color:var(--a);font-weight:700}
+.lbl{font-size:12px;color:var(--m);padding:4px 16px 4px}
+.grp{margin:0 14px 10px;background:var(--c);border-radius:12px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;font-size:14px;gap:8px}
+.row+.row{border-top:0.5px solid var(--l)}
+.row .v{color:var(--m);text-align:right}
+.note{font-size:12px;color:var(--m);padding:0 18px 10px}
+.hint{font-size:12px;color:var(--g);font-weight:700}
+.warn{font-size:12px;color:var(--r);font-weight:700}
+.acct{display:flex;flex-wrap:wrap;gap:6px}
+.ac{border:1.5px solid var(--l);border-radius:10px;padding:5px 8px;font-size:13px;min-width:90px}
+.ac small{display:block;color:var(--m);font-size:11.5px}
+.ac.on{border-color:var(--a);background:var(--at)}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:120px;background:var(--s);border-radius:16px 16px 0 0}
+.tap{position:absolute;top:56px;left:50%;transform:translateX(-50%);background:var(--c);color:var(--t);font-size:12px;font-weight:700;padding:6px 10px;border-radius:14px}
+.banner{margin:0 14px 10px;padding:9px 12px;border-radius:10px;background:var(--gt);font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.banner .lk{font-weight:700}
+.list .it{display:flex;align-items:center;gap:10px;padding:10px 0;margin:0 16px;font-size:14px}
+.list .it+.it{border-top:0.5px solid var(--l)}
+.list .it i{width:9px;height:9px;border-radius:50%;flex:none}
+.list .it div{flex:1}.list .it small{display:block;color:var(--m);font-size:12px}
+.list .it span{font-weight:700}
+.q{margin:14px 0 0;padding:12px 14px;background:var(--c);border-radius:12px;max-width:70ch;font-size:14.5px}
+.q b{font-weight:800}
+.pick{display:inline-block;font-size:12px;font-weight:800;color:var(--a);margin-left:6px}
+.sw{width:38px;height:22px;border-radius:11px;background:var(--g);position:relative;flex:none}.sw::after{content:'';position:absolute;right:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff}
+
+.ph{height:auto;min-height:0}
+.home{position:relative;width:330px;max-width:100%;border-radius:28px;padding:18px 14px 22px;background:linear-gradient(160deg,#6E8FB8,#3B5C7E 55%,#24384F);overflow:hidden}
+.home .clock{color:#fff;text-align:center;font-size:13px;opacity:.85;margin-bottom:12px}
+.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.w{background:#fff;color:#111;border-radius:22px;padding:12px 13px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.w.sm{aspect-ratio:1/1}
+.w.md{grid-column:1/3;min-height:140px}
+.w.lg{grid-column:1/3}
+.wday{color:#E0322B;font-weight:800;font-size:12px;letter-spacing:.3px}
+.wbig{font-size:38px;font-weight:300;line-height:1;margin:2px 0 6px}
+.ev{display:flex;gap:6px;margin-top:5px;font-size:11.5px;line-height:1.25}
+.ev i{width:3px;border-radius:2px;flex:none}
+.ev b{display:block;font-weight:700}
+.ev small{display:block;color:#6C6C70;font-size:10.5px}
+.mini{display:grid;grid-template-columns:repeat(7,1fr);gap:1px 0;text-align:center;font-size:9.5px}
+.mini span{height:16px;line-height:16px;position:relative}
+.mini .h{color:#6C6C70;font-weight:700;font-size:8.5px}
+.mini .t{background:#E0322B;color:#fff;border-radius:50%;font-weight:800;width:16px;margin:0 auto}
+.mini .nx{color:#C7C7CC}
+.mini .dot::after{content:'';position:absolute;left:50%;bottom:0;width:3px;height:3px;border-radius:50%;background:#8E8E93;transform:translateX(-50%)}
+.lgmini{display:grid;grid-template-columns:repeat(7,1fr);gap:2px 0;text-align:center;font-size:12px}
+.lgmini span{height:24px;line-height:24px;position:relative}
+.lgmini .h{color:#6C6C70;font-weight:700;font-size:10px;height:16px;line-height:16px}
+.lgmini .t{background:#E0322B;color:#fff;border-radius:50%;font-weight:800;width:24px;margin:0 auto}
+.lgmini .dot::after{content:'';position:absolute;left:50%;bottom:1px;width:4px;height:4px;border-radius:50%;background:#8E8E93;transform:translateX(-50%)}
+.lgmini .nx{color:#C7C7CC}
+.green .wday{color:#2E6B47}.green .mini .t,.green .lgmini .t{background:#2E6B47}
+.lock{width:330px;max-width:100%;border-radius:28px;padding:22px 12px 26px;background:linear-gradient(170deg,#2B3A4E,#121A26);color:#fff}
+.lock .time{text-align:center;font-size:52px;font-weight:300;line-height:1}
+.lock .date{text-align:center;font-size:13px;opacity:.8;margin:4px 0 18px}
+.notif{background:rgba(255,255,255,.92);color:#111;border-radius:18px;padding:10px 12px;font-size:13px}
+.notif .top{display:flex;align-items:center;gap:6px;font-size:11px;color:#6C6C70;margin-bottom:3px}
+.notif .ic{width:16px;height:16px;border-radius:5px;background:#2E6B47;display:inline-block}
+.notif b{display:block;font-size:13.5px}
+.acts{display:flex;gap:8px;margin-top:8px}
+.acts span{flex:1;text-align:center;background:rgba(0,0,0,.06);border-radius:10px;padding:6px 0;font-weight:700;font-size:12px;color:#2E6B47}
+.opt{margin-top:10px}
+.hl{outline:2px solid var(--a);outline-offset:2px;border-radius:10px}
+.row small{display:block;color:var(--m);font-size:11.5px}
+.it .rt{text-align:right;flex:none}.it .rt span{display:block}.it .rt small{display:block;color:var(--m);font-size:11.5px;font-weight:400}
+
+:root[data-theme="dark"]{--t:#fff;--m:#AEAEB2;--f:#636366;--l:#38383A;--s:#000;--c:#1C1C1E;--a:#F0668F;--at:#3A1A25;--g:#5FC48A;--gt:#15291D;--r:#FF6961;--rt:#3A1515;--page:#111113;color-scheme:dark}
+.ph{padding-bottom:14px}.note,.row small,.hint,.amt,.lbl{font-size:13px}.sw{width:44px;height:26px;border-radius:13px}.sw::after{width:22px;height:22px}.sw.off{background:var(--f)}.sw.off::after{right:auto;left:2px}
+.btn{margin:10px 14px;text-align:center;border-radius:12px;padding:12px;font-weight:700;font-size:15px;background:var(--c);color:var(--a)}
+.tag{display:block;width:max-content;margin:6px auto 14px;padding:4px 12px;border-radius:14px;background:var(--gt);color:var(--g);font-weight:700;font-size:13px}
+.row .paid{color:var(--g);font-weight:700;font-size:13px;text-align:right}.fade{opacity:.6}.fade b{text-decoration:line-through;font-weight:600}.h{font-weight:700;padding:8px 18px 6px;font-size:15px}
+</style></head><body><main><h1>When a debt is fully paid off</h1><p class="lead">A debt that repeats comes back every month, even after the last payment. These are two ways to tell the app it is finished. Amounts are samples, and nothing is built yet.</p>
+<section><h2>Option A: ask while paying <span class="pick">My suggestion</span></h2><p>Paying a repeating debt in full shows a switch. It starts off, so a normal monthly payment works as it does today. The button from option B is there too, for debts like BillEase that you have already paid.</p><div class="flow"><div class="step"><h3>Paying the last one: turn it on</h3><div class="ph"><div class="bar"><span class="lk">Cancel</span><b>Pay BillEase</b><b class="lk">Pay</b></div><div class="amt">Amount paid</div><div class="big">₱3,000.00</div><div class="chips" style="justify-content:center"><span class="chip on">Full ₱3,000.00</span></div><div class="grp"><div class="row hl"><span>This pays it off<small>It won't come back next month</small></span><span class="sw"></span></div><div class="row"><span>Paid on</span><span class="v">Today</span></div><div class="row"><span>Paid from</span><span class="v">Maribank</span></div></div></div></div><div class="step"><h3>Already paid: use the button</h3><div class="ph"><div class="bar"><span class="lk">‹ Debts</span><span class="lk">Edit</span></div><div class="amt" style="font-size:16px;color:var(--t);font-weight:700">BillEase</div><div class="big">₱3,000.00</div><div class="amt" style="margin-bottom:8px">Next due Jan 23</div><div class="btn hl">Mark as fully paid off</div><div class="h">History</div><div class="grp"><div class="row"><span>December<small>Paid Dec 23 · on time</small></span><span>₱3,000.00</span></div><div class="row"><span>November<small>Paid Nov 23 · on time</small></span><span>₱3,000.00</span></div></div></div></div></div></section>
+<section><h2>Option B: only a button on its page</h2><p>The pay screen stays the same. After the last payment, you open the debt and tap the button.</p><div class="flow"><div class="step"><h3>Pay screen: no change</h3><div class="ph"><div class="bar"><span class="lk">Cancel</span><b>Pay BillEase</b><b class="lk">Pay</b></div><div class="amt">Amount paid</div><div class="big">₱3,000.00</div><div class="chips" style="justify-content:center"><span class="chip on">Full ₱3,000.00</span></div><div class="grp"><div class="row"><span>Paid on</span><span class="v">Today</span></div><div class="row"><span>Paid from</span><span class="v">Maribank</span></div></div></div></div><div class="step"><h3>Then tap the button</h3><div class="ph"><div class="bar"><span class="lk">‹ Debts</span><span class="lk">Edit</span></div><div class="amt" style="font-size:16px;color:var(--t);font-weight:700">BillEase</div><div class="big">₱3,000.00</div><div class="amt" style="margin-bottom:8px">Next due Jan 23</div><div class="btn hl">Mark as fully paid off</div><div class="h">History</div><div class="grp"><div class="row"><span>December<small>Paid Dec 23 · on time</small></span><span>₱3,000.00</span></div><div class="row"><span>November<small>Paid Nov 23 · on time</small></span><span>₱3,000.00</span></div></div></div></div></div></section>
+<section><h2>What happens after, in both</h2><p>Nothing more is due, on To-Pay, Home, the Calendar and Left to Spend. Every payment stays in History. "I still owe on this" brings it back if it was a mistake.</p><div class="flow"><div class="step"><h3>Its page</h3><div class="ph"><div class="bar"><span class="lk">‹ Debts</span><span class="lk">Edit</span></div><div class="amt" style="font-size:16px;color:var(--t);font-weight:700">BillEase</div><div class="big">₱0.00</div><span class="tag">Fully paid off Dec 23</span><div class="btn">I still owe on this</div><div class="h">History</div><div class="grp"><div class="row"><span>December<small>Paid Dec 23 · on time</small></span><span>₱3,000.00</span></div><div class="row"><span>November<small>Paid Nov 23 · on time</small></span><span>₱3,000.00</span></div></div></div></div><div class="step"><h3>To-Pay › Debts</h3><div class="ph"><div class="bar"><span></span><b>Debts</b><span class="lk">+</span></div><div class="h">Coming up</div><div class="grp"><div class="row"><span>Tita Lorna<small>Due Jan 5</small></span><b>₱1,000.00</b></div></div><div class="h">Paid off</div><div class="grp hl"><div class="row fade"><span><b>BillEase</b><small>Fully paid off Dec 23</small></span><b>₱3,000.00</b></div></div></div></div></div></section></main></body></html>

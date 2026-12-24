@@ -25,7 +25,7 @@ import PriorityPick from '../components/PriorityPick';
 import { Priority, priorityRank } from '../priority';
 import { getOverdueItems } from '../overdue';
 import { useNavigation } from '@react-navigation/native';
-import { currentCycle, withEditedCurrentCycle, isCyclePaid, paidCycles } from '../billPayments';
+import { currentCycle, latestOpenCycle, withEditedCurrentCycle, isCyclePaid, paidCycles } from '../billPayments';
 import { debtSections, debtDue, debtAmount as debtAmountOf } from '../debtSections';
 import { debtShownAmount, paymentToPlace, placePayment } from '../billPayments';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
@@ -221,7 +221,8 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
     setEditingId(debt.id);
     setCreditorInput(debt.creditorOrPerson);
     setCategoryInput(debt.category || '');
-    setAmountInput(debtAmount(debt) === 0 ? '' : debtAmount(debt));
+    // B-138: the form changes the newest open month, so it shows that one's amount.
+    setAmountInput(Number(latestOpenCycle(debt)?.amountDue) || '');
     setInterestRateInput(
       typeof debt.interestRate === 'number' ? String(debt.interestRate) : ''
     );
@@ -230,7 +231,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
     );
     setNotesInput(debt.notes || '');
     setPriorityInput(debt.priority || '');
-    const cur = currentCycle(debt);
+    const cur = latestOpenCycle(debt);
     setPaymentMethodInput(cur?.paymentMethod);
     setFeesPortionInput(cur && cur.feesPortion !== undefined && cur.feesPortion !== '' ? cur.feesPortion : '');
     const rt = (debt.recurringType as RecurringType) || 'onetime';
@@ -247,7 +248,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
     setDayInput(d.day ? String(d.day) : '');
     setMonthInput(d.month ? String(d.month) : '');
     {
-      const c = currentCycle(debt);
+      const c = latestOpenCycle(debt);
       const next = getNextDueDate(debt.recurringType || 'onetime', debt.dueDate);
       const nextIso = next ? `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}` : '';
       const was = c && !isCyclePaid(c) && c.dueDate ? c.dueDate : debt.recurringType && debt.recurringType !== 'onetime' ? nextIso : '';
@@ -355,7 +356,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
         if (d.id !== editingId) return d;
         const parsedFeesPortion = feesPortionInput === '' ? ('' as const) : feesPortionInput;
         // Redesign: keep paid history; only the current cycle changes.
-        const curC = currentCycle(d);
+        const curC = latestOpenCycle(d);
         const scheduleChanged =
           d.recurringType !== recurTypeInput ||
           JSON.stringify(d.dueDate || {}) !== JSON.stringify(dueDate) ||
@@ -413,7 +414,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
       const moved =
         !!before &&
         !!edited &&
-        (currentCycle(before)?.dueDate !== dueNowISO ||
+        (latestOpenCycle(before)?.dueDate !== dueNowISO ||
           before.recurringType !== edited.recurringType ||
           JSON.stringify(before.dueDate || {}) !== JSON.stringify(edited.dueDate || {}));
       const place = moved && edited ? paymentToPlace(edited, dueNowISO) : null;

@@ -21,8 +21,21 @@ export function isCyclePaid(c: BillCycle): boolean {
   return num(c.amountDue) > 0 && num(c.amountPaid) >= num(c.amountDue);
 }
 
-// The cycle that's due next (the last unpaid one), or the newest cycle if all are paid.
+// The cycle Pay works on. B-138 (Cath, 2026-12-24): the OLDEST unpaid one with an amount, so a
+// month missed earlier is cleared first instead of staying past due forever. A month that
+// already has some money on it, or has no amount, keeps the older rule (latestOpenCycle).
 export function currentCycle(record: CycleRecord): BillCycle | undefined {
+  let oldest: BillCycle | undefined;
+  for (const c of record.cycles || []) {
+    if (!c.dueDate || num(c.amountDue) <= 0 || num(c.amountPaid) > 0) continue;
+    if (!oldest || c.dueDate < oldest.dueDate) oldest = c;
+  }
+  return oldest ?? latestOpenCycle(record);
+}
+
+// The last unpaid cycle, or the newest cycle if all are paid: the one the edit forms change
+// (withEditedCurrentCycle) and reminders are about.
+export function latestOpenCycle(record: CycleRecord): BillCycle | undefined {
   const cycles = record.cycles || [];
   for (let i = cycles.length - 1; i >= 0; i--) if (!isCyclePaid(cycles[i])) return cycles[i];
   return cycles[cycles.length - 1];
@@ -39,6 +52,20 @@ export function lastPaidDueDate(record: CycleRecord): string | null {
     if (isCyclePaid(c) && c.dueDate && (!latest || c.dueDate > latest)) latest = c.dueDate;
   });
   return latest;
+}
+
+// The payment Undo takes back: the one logged last (by its time stamp; without one, the
+// newest paid date, and the later one on a tie).
+export function lastPayment(record: CycleRecord): BillCycle | undefined {
+  let last: BillCycle | undefined;
+  for (const c of record.cycles || []) {
+    if (num(c.amountPaid) <= 0) continue;
+    const at = c.paidAt ?? c.loggedAt;
+    const lastAt = last?.paidAt ?? last?.loggedAt;
+    const newer = !last || (at && lastAt && at !== lastAt ? at > lastAt : (c.paidDate || '') >= (last.paidDate || ''));
+    if (newer) last = c;
+  }
+  return last;
 }
 
 export function wasPaidThisMonth(record: CycleRecord, today: Date = new Date()): boolean {
@@ -148,6 +175,24 @@ export function markPaid<T extends CycleRecord>(
     ...(cur.feesPortion !== undefined ? { feesPortion: cur.feesPortion } : {}),
   };
   const nextDue = nextOpenDueAfter({ ...record, cycles } as T, cur.dueDate || date);
+  // B-138: a later month is already waiting, so none is added. What wasn't paid of this one
+  // goes onto that month, and `keptNext` lets Undo take exactly that off again.
+  const waiting = cycles
+    .filter((c) => c.id !== cur.id && !isCyclePaid(c) && !!cur.dueDate && c.dueDate > cur.dueDate)
+    .sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1))[0];
+  if (waiting) {
+    const carry = Math.round(((nextDue ? Math.max(0, minimumDue(record, cur) - paidAmt) : Math.max(0, due - paidAmt)) + fee) * 100) / 100;
+    return {
+      ...record,
+      cycles: cycles.map((c) =>
+        c.id === cur.id
+          ? { ...c, keptNext: { id: waiting.id, carry } }
+          : c.id === waiting.id && carry > 0
+          ? { ...c, amountDue: Math.round((num(c.amountDue) + carry) * 100) / 100, carriedIn: Math.round((num(c.carriedIn) + carry) * 100) / 100 }
+          : c
+      ),
+    };
+  }
   if (nextDue) {
     const normal = Math.max(0, due - num(cur.carriedIn));
     const carry = Math.max(0, minimumDue(record, cur) - paidAmt) + fee;
@@ -161,15 +206,22 @@ export function markPaid<T extends CycleRecord>(
 
 // Undoes the newest payment: unpays it and removes the untouched next cycle it queued.
 export function undoLastPayment<T extends CycleRecord>(record: T): T {
-  const cycles = [...(record.cycles || [])];
-  let idx = -1;
-  cycles.forEach((c, i) => {
-    if (num(c.amountPaid) > 0 && (idx < 0 || (c.paidDate || '') >= (cycles[idx].paidDate || ''))) idx = i;
-  });
+  let cycles = [...(record.cycles || [])];
+  const paid = lastPayment(record);
+  const idx = paid ? cycles.indexOf(paid) : -1;
   if (idx < 0) return record;
   const last = cycles[cycles.length - 1];
-  if (idx !== cycles.length - 1 && num(last.amountPaid) === 0 && !last.notes) cycles.pop();
-  const { dueBefore, lateFee, recordedOnly, feePaid, feeTxnId, loggedAt, receiptPhoto, investEntryId, ...rest } = cycles[idx];
+  const kept = cycles[idx].keptNext;
+  if (kept) {
+    // B-138: the next month was there before this payment, so it stays; only what was carried goes.
+    cycles = cycles.map((c) => {
+      if (c.id !== kept.id || kept.carry <= 0 || num(c.amountPaid) > 0) return c;
+      const { carriedIn, ...rest } = c;
+      const left = Math.round((num(carriedIn) - kept.carry) * 100) / 100;
+      return { ...rest, amountDue: Math.max(0, Math.round((num(c.amountDue) - kept.carry) * 100) / 100), ...(left > 0 ? { carriedIn: left } : {}) };
+    });
+  } else if (idx !== cycles.length - 1 && num(last.amountPaid) === 0 && !last.notes) cycles.pop();
+  const { dueBefore, lateFee, recordedOnly, feePaid, feeTxnId, loggedAt, receiptPhoto, investEntryId, keptNext, ...rest } = cycles[idx];
   cycles[idx] = { ...rest, amountPaid: '', paidDate: '', paidAt: undefined, ...(typeof dueBefore === 'number' ? { amountDue: dueBefore } : {}) };
   return { ...record, cycles };
 }
