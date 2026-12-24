@@ -1,3 +1,4 @@
+import { drew } from '../health/steps';
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { TouchableOpacity } from '../components/Tap';
@@ -48,6 +49,7 @@ const GROUPS: Group[] = [
 ];
 
 export default function PlanScreen() {
+  drew('Plan');
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
   const styles = makeStyles(colors);

@@ -1,3 +1,4 @@
+import { drew } from '../health/steps';
 import { firstTimeOpen } from '../handledOpen';
 import { tripItemsDue } from '../tripDue';
 import { dateText } from '../dateUtils';
@@ -87,6 +88,7 @@ type BillsScreenProps = {
 };
 
 function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFormClosed, addCarry, onAdded }: BillsScreenProps = {}) {
+  drew('Bills');
   // H-09 (2026-10-22): redraw when the date changes, so Overdue and due dates are
   // right the morning after the app was left open.
   useToday();

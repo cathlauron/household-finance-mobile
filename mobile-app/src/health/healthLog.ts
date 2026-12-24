@@ -24,7 +24,7 @@ export const SLOW_TAP_MS = 300; // a tap that keeps the app busy longer than thi
 export const FREEZE_MS = 400; // the app did nothing at all for this long
 export const MAX_ROWS = 60;
 export const KEEP_MS = 14 * 24 * 3600_000;
-export const SHARED_ROWS = 25;
+export const SHARED_ROWS = 40;
 
 // Buttons whose code name ends in something from the household (an id, a username, a label):
 // only the fixed start is kept. tests/healthLog.test.mjs fails when a new one is missing here.

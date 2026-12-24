@@ -7,7 +7,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
+import * as Updates from 'expo-updates';
 import { APP_VERSION } from '../appVersion';
+import { whatRan } from './steps';
 import { addEvent, closedReasons, FREEZE_MS, healthReport, readRows, safeErrorText, safeScreen, safeStack, safeTapName, SLOW_TAP_MS } from './healthLog';
 import type { HealthEvent, HealthReport, HealthRow, PhoneExit } from './healthLog';
 
@@ -16,6 +18,18 @@ const OPEN_KEY = 'health:open'; // there while the app is on screen
 const SEEN_KEY = 'health:exitsSeen';
 const BEAT_MS = 250; // not a motion: how often the freeze watch looks
 const TAP_COUNTS_MS = 5000; // a freeze this soon after a tap names that tap
+
+// A small update keeps the version number, so its own id (its first part) is added to tell the
+// reports from before and after it apart.
+const APP = (() => {
+  try {
+    return !Updates.isEmbeddedLaunch && Updates.updateId ? `${APP_VERSION} update ${Updates.updateId.slice(0, 8)}` : APP_VERSION;
+  } catch {
+    return APP_VERSION;
+  }
+})();
+const startedAt = Date.now(); // the app's code began running
+let cameBackAt = 0;
 
 let rows: HealthRow[] = [];
 let started = false;
@@ -33,11 +47,11 @@ const flush = (): Promise<void> => {
 
 function note(e: Omit<HealthEvent, 'app' | 'at'> & { at?: number }) {
   if (!started) return;
-  rows = addEvent(rows, { screen, ...e, app: APP_VERSION, at: e.at ?? Date.now() });
+  rows = addEvent(rows, { screen, ...e, app: APP, at: e.at ?? Date.now() });
   if (!writing) writing = setTimeout(() => void flush(), 3000);
 }
 
-export const currentHealth = (): HealthReport => healthReport(rows, APP_VERSION, Date.now());
+export const currentHealth = (): HealthReport => healthReport(rows, APP, Date.now());
 
 // On screen now. (The phone can say nothing yet while the app is opening: that counts too.)
 const inUse = () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
@@ -90,7 +104,7 @@ function startBeat() {
     // Over a minute is the phone sleeping, not a freeze.
     if (late < FREEZE_MS || late > 60_000 || !inUse()) return;
     if (measuring > 0 || measuredUntil >= since) return; // the slow tap already says it
-    note({ kind: 'freeze', tap: since - lastTap.at < TAP_COUNTS_MS ? lastTap.name : '', ms: late });
+    note({ kind: 'freeze', tap: since - lastTap.at < TAP_COUNTS_MS ? lastTap.name : '', detail: whatRan(since, now, startedAt, cameBackAt), ms: late });
   }, BEAT_MS);
 }
 function stopBeat() {
@@ -155,6 +169,7 @@ export async function startHealth(): Promise<void> {
 
   AppState.addEventListener('change', (s) => {
     if (s === 'active') {
+      if (leftAt) cameBackAt = Date.now();
       markOpen();
       startBeat();
       return;

@@ -11,6 +11,7 @@
 // skipped, matching the same gap noted in balanceProjection.ts.
 // ============================================================
 
+import { drew } from '../health/steps';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onHomeScrollLock, registerHomeScroller } from '../homeScrollLock';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
@@ -115,6 +116,7 @@ export default function DashboardScreen({
   footer,
   onScrollY,
 }: { header?: React.ReactNode; footer?: React.ReactNode; onScrollY?: (y: number) => void } = {}) {
+  drew('Home');
   const { model, loading } = useData();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);

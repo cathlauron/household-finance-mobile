@@ -29,6 +29,7 @@ import CryptoJS from 'crypto-js';
 import type { HouseholdModel, ManualTransaction } from './types';
 import { stampHouseholdWho } from './whoStamp';
 import { defaultModel } from './defaultModel';
+import { keepUnchanged } from './keepUnchanged';
 import { deriveKey, generateSalt, encryptJSON, decryptJSON } from './encryption';
 import {
   loadEncryptedProfileData,
@@ -423,7 +424,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if ((snapshotData.layout ?? 0) >= 2 && partsEnabledFor(usernameRef.current) && householdKeyRef.current) {
           const fromParts = await modelFromPartsForUpdate(usernameRef.current, householdId, householdKeyRef.current, snapshotData.layout ?? 0);
           if (fromParts && !sameAsParts(fromParts, latestModelRef.current)) {
-            const incomingModel = sanitizeModelIds(fromParts);
+            const incomingModel = keepUnchanged(latestModelRef.current, sanitizeModelIds(fromParts));
             remoteSeqRef.current += 1;
             setModel(incomingModel);
             const username = usernameRef.current;
@@ -459,7 +460,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
             const shown =
               (pendingRef.current > 0 || savesBusy()) && latestModelRef.current
                 ? sanitizeModelIds(mergeHouseholds(lastSyncedModelRef.current, latestModelRef.current, incomingModel))
-                : incomingModel;
+                : keepUnchanged(latestModelRef.current, incomingModel); // B-137
             lastSyncedModelRef.current = incomingModel;
             remoteSeqRef.current += 1;
             setModel(shown);
@@ -719,7 +720,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
               setTimeout(() => syncPendingChanges(), 500);
               return waiting;
             }
-            setModel(loaded);
+            setModel(keepUnchanged(latestModelRef.current, loaded)); // B-137
             setIsLinked(true);
             saveEncryptedProfileData(username, await encryptJSON(key, loaded)).catch(() => {});
             setupHouseholdListener(householdId);
@@ -1455,7 +1456,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           if (fromParts) {
             if (modelVersionRef.current !== startVersion) return 'up_to_date';
             if (sameAsParts(fromParts, latestModelRef.current)) return 'up_to_date';
-            const incomingParts = sanitizeModelIds(fromParts);
+            const incomingParts = keepUnchanged(latestModelRef.current, sanitizeModelIds(fromParts));
             setModel(incomingParts);
             encryptJSON(key, incomingParts)
               .then((enc) => saveEncryptedProfileData(username, enc))
@@ -1480,6 +1481,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           lastSyncedModelRef.current = incoming;
         }
         noteStorageSize(encryptedHousehold);
+        incoming = keepUnchanged(latestModelRef.current, incoming); // B-137
         setModel(incoming);
         encryptJSON(key, incoming)
           .then((enc) => saveEncryptedProfileData(username, enc))
