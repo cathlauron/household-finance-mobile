@@ -580,3 +580,8 @@ category names come with the next build.
 3. Add a small transaction on one phone: it shows on the other. Then the other way round.
 4. Calendar: tap the year. Today's number lines up with its row. Open a month, swipe months, tap days.
 5. To review, on a row Claude added with no account: "Looks right" asks which account; pick one and it is accepted. "Approve all" leaves rows with no account.
+
+## 44. Quicker opening, part 2 (2026-12-24). Needs the update after 3.13.
+1. Close the app fully and open it five times. Home moves freely right away.
+2. Swipe from Home to Transactions: rows are there at once. Scroll down fast: older days keep coming.
+3. Calendar, List view: tap dates. The circle moves at once.

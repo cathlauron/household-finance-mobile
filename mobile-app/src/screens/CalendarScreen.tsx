@@ -308,18 +308,95 @@ function DayMarks({ pop, children }: { pop: boolean; children: React.ReactNode }
   );
 }
 
+// One day of the month. Tapping a date redraws only that date and the one picked before
+// (B-135, Cath 2026-12-23: the Calendar lags).
+const NO_EVENTS: Record<number, CalendarEvent[]> = {};
+const NO_MARKS: CalendarEvent[] = [];
+type DayCellProps = {
+  year: number;
+  month: number;
+  d: number;
+  isToday: boolean;
+  isSel: boolean;
+  weekend: boolean;
+  count: number;
+  evs: CalendarEvent[];
+  lanes: number;
+  thin: boolean;
+  mode: 'compact' | 'details';
+  popping: boolean;
+  s: ReturnType<typeof makeStyles>;
+  colors: any;
+  onDayPress: (y: number, m: number, d: number) => void;
+};
+const DayCell = React.memo(function DayCell({ year, month, d, isToday, isSel, weekend, count, evs, lanes, thin, mode, popping, s, colors, onDayPress }: DayCellProps) {
+  const pillRoom = lanes > 0 ? 1 : 2;
+  return (
+    <Pressable
+      style={s.cell}
+      onPress={() => onDayPress(year, month, d)}
+      accessibilityLabel={`${MONTHS[month]} ${d}${count ? `, ${count} item${count === 1 ? '' : 's'}` : ''}`}
+    >
+      {/* Cath: the picked day showed a square on Android. The phone drops the rounded corners
+          when a colour is added to a plain box later, so every day starts with an
+          invisible colour and clips to its circle. */}
+      <View style={[s.num, { backgroundColor: isToday ? colors.gold + TODAY_TINT : isSel ? colors.ink + SELECTED_TINT : 'rgba(0,0,0,0)' }]}>
+        <Text style={[s.numText, { color: isToday ? colors.gold : isSel ? colors.ink : weekend ? colors.inkDim : colors.ink }, (isToday || isSel) && { fontWeight: '800' }]}>{d}</Text>
+      </View>
+      {lanes > 0 && !thin && <View style={{ height: lanes * (BAND_H + BAND_GAP) + BAND_GAP - DOTS_GAP }} />}
+      {/* A day with nothing on it (most of them) draws nothing here. */}
+      {evs.length > 0 && <DayMarks pop={popping}>
+      {mode === 'details' ? (
+        <View style={s.pills}>
+          {evs.slice(0, pillRoom).map((ev, i) => (
+            <View key={i} style={[s.pill, { backgroundColor: eventColor(ev, colors) + '26' }]}>
+              <Text style={[s.pillText, { color: eventColor(ev, colors) }]} numberOfLines={1}>{ev.label}</Text>
+            </View>
+          ))}
+          {evs.length > pillRoom && <Text style={s.pillMore}>+{evs.length - pillRoom}</Text>}
+        </View>
+      ) : (
+        <View style={s.dots}>
+          {evs.slice(0, 3).map((ev, i) => (
+            <View key={i} style={[s.dot, { backgroundColor: eventColor(ev, colors) }]} />
+          ))}
+        </View>
+      )}
+      </DayMarks>}
+    </Pressable>
+  );
+});
+
+type GreyCellProps = Pick<DayCellProps, 'year' | 'month' | 'd' | 's' | 'colors'> & { onGreyPress: GridProps['onGreyPress'] };
+const GreyCell = React.memo(function GreyCell({ year, month, d, s, colors, onGreyPress }: GreyCellProps) {
+  return (
+    <Pressable style={s.cell} onPress={() => onGreyPress(year, month, d)} accessibilityRole="button" accessibilityLabel={`${MONTHS[month]} ${d}, go to ${MONTHS[month]}`}>
+      <View style={s.num}>
+        <Text style={[s.numText, { color: colors.inkDim, opacity: GREY_DAY_OPACITY, fontWeight: '500' }]}>{d}</Text>
+      </View>
+    </Pressable>
+  );
+});
+
 export const MonthGrid = React.memo(function MonthGrid({ model, year, month, mode, rowHeight, selectedDay, onDayPress, onGreyPress, poppingDay }: GridProps) {
   const { colors } = useTheme();
   const s = useMemo(() => makeStyles(colors), [colors]);
-  const events = model ? monthEventsFor(model, year, month) : ({} as Record<number, CalendarEvent[]>);
+  const events = model ? monthEventsFor(model, year, month) : NO_EVENTS;
   const now = new Date();
-  const rows = monthCells(year, month);
   const thin = rowHeight < THIN_BELOW;
   const maxLanes = rowHeight < ONE_LANE_BELOW ? 1 : undefined;
+  // Worked out again only when the month's data changes, so a tap leaves the other days alone.
+  const weeks = useMemo(
+    () =>
+      monthCells(year, month).map((row) => {
+        const week = layoutWeek(row, events, maxLanes);
+        return { row, week, marks: row.map((c) => (c && !c.outside ? marksFor(events[c.day] || [], week.hiddenKeys) : NO_MARKS)) };
+      }),
+    [events, year, month, maxLanes]
+  );
   return (
     <View>
-      {rows.map((row, ri) => {
-        const week = layoutWeek(row, events, maxLanes);
+      {weeks.map(({ row, week, marks }, ri) => {
         return (
         <View key={ri} style={[s.weekRow, { height: rowHeight }]}>
           {week.bands.map((band) => (
@@ -329,56 +406,29 @@ export const MonthGrid = React.memo(function MonthGrid({ model, year, month, mod
             if (cell === null) return <View key={ci} style={s.cell} />;
             if (cell.outside) {
               // Greyed, with no dots, like a phone calendar.
-              return (
-                <Pressable key={ci} style={s.cell} onPress={() => onGreyPress(cell.year, cell.month, cell.day)} accessibilityRole="button" accessibilityLabel={`${MONTHS[cell.month]} ${cell.day}, go to ${MONTHS[cell.month]}`}>
-                  <View style={s.num}>
-                    <Text style={[s.numText, { color: colors.inkDim, opacity: GREY_DAY_OPACITY, fontWeight: '500' }]}>{cell.day}</Text>
-                  </View>
-                </Pressable>
-              );
+              return <GreyCell key={ci} year={cell.year} month={cell.month} d={cell.day} s={s} colors={colors} onGreyPress={onGreyPress} />;
             }
             const d = cell.day;
             const isToday = year === now.getFullYear() && month === now.getMonth() && d === now.getDate();
-            const isSel = selectedDay === d;
-            const all = events[d] || [];
-            const evs = marksFor(all, week.hiddenKeys);
-            const lanes = week.lanesAt[ci];
-            const pillRoom = lanes > 0 ? 1 : 2;
-            const weekend = ci === 0 || ci === 6;
             return (
-              <Pressable
+              <DayCell
                 key={ci}
-                style={s.cell}
-                onPress={() => onDayPress(year, month, d)}
-                accessibilityLabel={`${MONTHS[month]} ${d}${all.length ? `, ${all.length} item${all.length === 1 ? '' : 's'}` : ''}`}
-              >
-                {/* Cath: the picked day showed a square on Android. The phone drops the rounded corners
-                    when a colour is added to a plain box later, so every day starts with an
-                    invisible colour and clips to its circle. */}
-                <View style={[s.num, { backgroundColor: isToday ? colors.gold + TODAY_TINT : isSel ? colors.ink + SELECTED_TINT : 'rgba(0,0,0,0)' }]}>
-                  <Text style={[s.numText, { color: isToday ? colors.gold : isSel ? colors.ink : weekend ? colors.inkDim : colors.ink }, (isToday || isSel) && { fontWeight: '800' }]}>{d}</Text>
-                </View>
-                {lanes > 0 && !thin && <View style={{ height: lanes * (BAND_H + BAND_GAP) + BAND_GAP - DOTS_GAP }} />}
-                {/* A day with nothing on it (most of them) draws nothing here. */}
-                {evs.length > 0 && <DayMarks pop={poppingDay === d}>
-                {mode === 'details' ? (
-                  <View style={s.pills}>
-                    {evs.slice(0, pillRoom).map((ev, i) => (
-                      <View key={i} style={[s.pill, { backgroundColor: eventColor(ev, colors) + '26' }]}>
-                        <Text style={[s.pillText, { color: eventColor(ev, colors) }]} numberOfLines={1}>{ev.label}</Text>
-                      </View>
-                    ))}
-                    {evs.length > pillRoom && <Text style={s.pillMore}>+{evs.length - pillRoom}</Text>}
-                  </View>
-                ) : (
-                  <View style={s.dots}>
-                    {evs.slice(0, 3).map((ev, i) => (
-                      <View key={i} style={[s.dot, { backgroundColor: eventColor(ev, colors) }]} />
-                    ))}
-                  </View>
-                )}
-                </DayMarks>}
-              </Pressable>
+                year={year}
+                month={month}
+                d={d}
+                isToday={isToday}
+                isSel={selectedDay === d}
+                weekend={ci === 0 || ci === 6}
+                count={(events[d] || []).length}
+                evs={marks[ci]}
+                lanes={week.lanesAt[ci]}
+                thin={thin}
+                mode={mode}
+                popping={poppingDay === d}
+                s={s}
+                colors={colors}
+                onDayPress={onDayPress}
+              />
             );
           })}
         </View>

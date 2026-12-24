@@ -189,13 +189,13 @@ const findSavingsGoalIdForTransaction = findBillIdForTransaction;
 
 // Version 2.2 (Cath: Edit should open where you are): formOnly draws just the form (for
 // the Transaction page's Edit), opened on editTxnId; onFormClosed says when it closed.
-const DAYS_PER_BATCH = 30;
-const FIRST_BATCHES = 2;
+// How many rows the list draws at first (fewer while another tab is showing: about a screenful
+// and a half), and how many more at a time after that. B-136 (both phones' reports, 2026-12-24: Home freezes just after the app
+// opens): this tab is built behind Home in one go, and it used to draw 60 whole days in it.
+const FIRST_ROWS = 60;
+const FIRST_ROWS_HIDDEN = 20;
+const ROWS_PER_BATCH = 50;
 const BATCH_GAP_MS = 120;
-// A batch of days that only redraws when its own days (or how rows look) change.
-const DayBatch = React.memo(function DayBatch({ days, render }: { days: any[]; render: (day: any) => React.ReactNode }) {
-  return <>{days.map(render)}</>;
-});
 
 export default function TransactionsScreen({
   formOnly,
@@ -444,14 +444,17 @@ export default function TransactionsScreen({
   const swipeDeleteRef = useRef<(rawId: string) => void>(() => {});
   // Smoothness sweep 2026-10-26 (jank reviewer): the list used to build every day of the
   // whole history in one go (a stall when the tab opened or after + Add). Now the newest
-  // two months draw at once and older days follow in small batches a moment later; days
+  // days draw at once and older days follow in small batches a moment later; days
   // already drawn are never rebuilt when more arrive.
-  const chunks = useMemo(() => {
-    const out: (typeof days)[] = [];
-    for (let i = 0; i < days.length; i += DAYS_PER_BATCH) out.push(days.slice(i, i + DAYS_PER_BATCH));
-    return out;
-  }, [days]);
-  const [batchesShown, setBatchesShown] = useState(FIRST_BATCHES);
+  const tabShowing = usePageActive();
+  const [rowsShown, setRowsShown] = useState(tabShowing ? FIRST_ROWS : FIRST_ROWS_HIDDEN);
+  // Whole days only, up to that many rows (the day that reaches it is still drawn).
+  const daysShown = useMemo(() => {
+    let rows = 0;
+    let n = 0;
+    while (n < days.length && rows < rowsShown) rows += days[n++].items.length;
+    return n;
+  }, [days, rowsShown]);
   // A new sort order or filter: draw from the top again in batches (code reviewer 10-27).
   const firstView = useRef(true);
   useEffect(() => {
@@ -459,16 +462,17 @@ export default function TransactionsScreen({
       firstView.current = false;
       return;
     }
-    setBatchesShown(FIRST_BATCHES);
+    setRowsShown(FIRST_ROWS);
   }, [sortOrder, categoryFilter, monthFilter, accountFilter]);
   // H-76 (2026-11-14): only while this tab is the one showing. Behind Home it used to keep
   // drawing a year of days in the first seconds after the app opened, and a form opened then lagged.
-  const tabShowing = usePageActive();
   useEffect(() => {
-    if (!tabShowing || batchesShown >= chunks.length) return;
-    const t = setTimeout(() => setBatchesShown((n) => n + 1), BATCH_GAP_MS);
+    if (!tabShowing || rowsShown === Infinity) return;
+    // Everything is drawn: from now on new rows simply join, none waits for a next batch.
+    const all = daysShown >= days.length;
+    const t = setTimeout(() => setRowsShown((n) => (all ? Infinity : n + ROWS_PER_BATCH)), BATCH_GAP_MS);
     return () => clearTimeout(t);
-  }, [batchesShown, chunks.length, tabShowing]);
+  }, [rowsShown, daysShown, days.length, tabShowing]);
   const drawDay = useCallback((day: (typeof days)[number]) => {
     if (!model) return null;
     return (
@@ -629,18 +633,22 @@ export default function TransactionsScreen({
     return rows;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawDay, drawnDays]);
+  // The days already drawn are handed over as they are when the next batch joins them.
+  const drawnNow = useMemo(() => new Map<(typeof days)[number], React.ReactNode>(), [renderDay, days]);
   const listBlock = useMemo(() => {
     // The form on its own (Edit on a transaction's page, + on Home) never shows the list.
     if (!model || formOnly) return null;
     return (
       <>
-        {chunks.slice(0, batchesShown).map((c, i) => (
-          <DayBatch key={i} days={c} render={renderDay} />
-        ))}
+        {days.slice(0, daysShown).map((day) => {
+          let rows = drawnNow.get(day);
+          if (rows === undefined) drawnNow.set(day, (rows = renderDay(day)));
+          return rows;
+        })}
       </>
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chunks, batchesShown, renderDay, formOnly]);
+  }, [days, daysShown, renderDay, drawnNow, formOnly]);
 
   if (!model) {
     return (

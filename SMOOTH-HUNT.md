@@ -189,3 +189,7 @@ Screens: the transaction form (Borrowed, the balance note, kept-form note), Move
 - Fixed: today's number in the year view sits on its row at every text size (B-133); months no longer redraw on each sync (B-134). No motion, speed or curve changed.
 - To review's account list is the shared BottomSheet and AccountPicker.
 - Needs her phone: how opening the app and the Calendar feel.
+
+### 2026-12-24: opening the app, Calendar taps (B-135, B-136)
+- Transactions is still ready for a swipe (a screenful and a half); older days follow once it shows. No motion changed.
+- Needs her phone: opening the app, first swipe to Transactions, quick scroll down.
