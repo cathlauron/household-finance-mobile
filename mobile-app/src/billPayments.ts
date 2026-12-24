@@ -238,7 +238,13 @@ export function finishDebt<T extends Debt>(debt: T, on: string = todayISO()): T 
 export function reopenDebt<T extends Debt>(debt: T): T {
   if (!debt.finished) return debt;
   const { finished, ...rest } = debt;
-  return { ...rest, recurringType: finished.recurringType, dueDate: finished.dueDate, cycles: [...(debt.cycles || []), ...finished.open] } as unknown as T;
+  const back = { ...rest, recurringType: finished.recurringType, dueDate: finished.dueDate, cycles: [...(debt.cycles || []), ...finished.open] } as unknown as T;
+  // Finished by the payment itself: no next month was ever added, so it is added now.
+  const last = lastPayment(back);
+  const next = last && back.cycles.every(isCyclePaid) ? nextOpenDueAfter(back, last.dueDate || last.paidDate) : null;
+  if (!last || !next) return back;
+  const amountDue = Math.round((num(last.amountDue) - num(last.carriedIn)) * 100) / 100;
+  return { ...back, cycles: [...back.cycles, { id: makeId('cycle'), dueDate: next, amountDue, amountPaid: '', paidDate: '', notes: '', paymentMethod: last.paymentMethod }] };
 }
 
 // Undoes the newest payment: unpays it and removes the untouched next cycle it queued.

@@ -19,7 +19,7 @@ export default function UndoPayment({ loggedAt, label, onUndo, testID, style }: 
     return () => clearInterval(t);
   }, [left > 0]);
   if (left <= 0) return null;
-  const mins = Math.max(1, Math.ceil(left / 60000));
+  const mins = Math.min(15, Math.max(1, Math.ceil(left / 60000)));
   return (
     <View style={style}>
       <TouchableOpacity style={[s.button, { backgroundColor: colors.accentTint }]} onPress={onUndo} accessibilityRole="button">

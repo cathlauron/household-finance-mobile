@@ -271,7 +271,7 @@ export default function PayDetailScreen() {
             {carried > 0 ? `includes ${formatPeso(carried)} carried over` : ''}
           </Text>
         )}
-        {paidToday ? (
+        {finished ? null : paidToday ? (
           <Text style={[styles.badge, { color: colors.positive, backgroundColor: colors.okBg }]}>
             {/* Cath 2026-10-27: a back-dated payment says its own date, not "today". */}
             {lastPaid?.paidDate === today ? 'Paid today' : `Paid ${shortDate(lastPaid?.paidDate || today)}`}

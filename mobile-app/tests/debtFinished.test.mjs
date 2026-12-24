@@ -63,3 +63,9 @@ test('B-139: a debt that already came back (BillEase) can be finished, and broug
   assert.equal(undone.recurringType, 'monthly');
   assert.deepEqual(undone.cycles.map((c) => [c.dueDate, c.amountPaid]), [['2026-12-20', '']]);
 });
+
+test('B-139: "I still owe on this" right after paying it off: the next month is due', () => {
+  const d = reopenDebt(markPaid(debt(), BANK, '2026-12-20', 5000, 0, { finish: true }));
+  assert.equal(d.recurringType, 'monthly');
+  assert.deepEqual(d.cycles.map((c) => [c.dueDate, c.amountDue, c.amountPaid]), [['2026-12-20', 5000, 5000], ['2027-01-20', 5000, '']]);
+});
