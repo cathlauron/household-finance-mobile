@@ -61,9 +61,34 @@ test('B-142: Restart is due on the next date, not for the months it was stopped'
   const part = S.restartSubscription(off([round('2026-08-05', 549, { amountPaid: 200, paidDate: '2026-08-05' })], { cancelledOn: '2026-08-20' }), TODAY);
   assert.deepEqual(part.cycles.map((c) => [c.dueDate, c.amountDue, c.amountPaid]), [['2026-08-05', 200, 200], ['2027-01-05', 549, '']]);
   assert.deepEqual(getOverdueItems(model(part)), []);
-  // Cancelled by mistake and renewed the same day: everything is as it was.
-  const cycles = [round('2026-12-05'), round('2027-01-05')];
-  assert.deepEqual(S.restartSubscription(off(cycles), TODAY).cycles, cycles);
+});
+
+// ---- B-147 (Cath, 2026-12-24): "past due subscriptions are cancelled subscriptions" ----
+test('B-147: not paid on its due date: cancelled by itself the day after, and nothing is owed', () => {
+  const b = sub([paid('2026-11-05'), round('2026-12-05')]);
+  assert.equal(S.isCancelled(b), true);
+  assert.equal(S.cancelledSince(b), '2026-12-05');
+  assert.deepEqual(getOverdueItems(model(b)), []);
+  assert.deepEqual(billsOn(model(b), 2027, 0), []);
+  assert.equal(leftToSpendAmount(model(b), new Date(), new Date(2027, 0, 20)).lines.length, 0);
+  assert.equal(S.isCancelled(sub([round(TODAY)]), TODAY), false); // the due date itself is still in time
+  assert.equal(S.isCancelled(sub([round(TODAY)]), '2026-12-25'), true);
+});
+test('B-147: only subscriptions: a plain bill past due is still owed', () => {
+  const b = sub([round('2026-12-05')], { isSubscription: false });
+  assert.equal(S.isCancelled(b), false);
+  assert.equal(getOverdueItems(model(b)).length, 1);
+});
+test('B-147: Renew, or logging the payment, brings it back', () => {
+  const b = sub([round('2026-12-05')]);
+  const renewed = S.restartSubscription(b, TODAY);
+  assert.equal(S.isCancelled(renewed), false);
+  assert.deepEqual(renewed.cycles.map((c) => c.dueDate), ['2027-01-05']);
+  const logged = markPaid(b, undefined, '2026-12-05');
+  assert.equal(S.isCancelled(logged), false);
+  assert.deepEqual(logged.cycles.map((c) => [c.dueDate, c.amountPaid]), [['2026-12-05', 549], ['2027-01-05', '']]);
+  // Also when it was cancelled by hand today with a month past due.
+  assert.equal(S.isCancelled(S.restartSubscription(off([round('2026-12-05')]), TODAY)), false);
 });
 
 // ---- B-143: the monthly cost ----

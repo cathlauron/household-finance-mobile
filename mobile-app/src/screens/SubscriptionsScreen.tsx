@@ -10,7 +10,7 @@ import { useTheme } from '../ThemeContext';
 import { useData } from '../DataContext';
 import { formatPeso } from '../balanceProjection';
 import { currentCycle, isCyclePaid } from '../billPayments';
-import { cancelByFor, currentPrice, everyLabel, isCancelled, monthlyCost, nextRenewal, openCancelBy, owedView, priceWas, restartSubscription } from '../subscriptions';
+import { cancelByFor, currentPrice, everyLabel, isCancelled, monthlyCost, nextRenewal, openCancelBy, owedView, priceWas, restartSubscription, unpaidSince } from '../subscriptions';
 import { accountLabel } from '../transactionActions';
 import { todayISO } from '../dateUtils';
 import { requestNotificationPermission } from '../pushNotifications';
@@ -46,7 +46,7 @@ export default function SubscriptionsScreen() {
   if (!model) return <LoadingView />;
   const subs = model.bills.filter((b) => b.isSubscription);
   const active = subs.filter((b) => !isCancelled(b));
-  const cancelled = subs.filter(isCancelled);
+  const cancelled = subs.filter((b) => isCancelled(b));
   const needsLook = active.filter((b) => priceWas(b) !== null || !!openCancelBy(b));
   const rest = active.filter((b) => !needsLook.includes(b));
   const perMonth = active.reduce((s, b) => s + monthlyCost(b), 0);
@@ -102,9 +102,12 @@ export default function SubscriptionsScreen() {
     const was = priceWas(b);
     const cancelBy = openCancelBy(b);
     const saves = monthlyCost(b);
+    const notPaidOn = unpaidSince(b);
     const sub =
       kind === 'cancelled'
-        ? saves > 0
+        ? notPaidOn
+          ? `Not paid on ${short(notPaidOn)}${saves > 0 ? ` · saves ${formatPeso(saves).replace('.00', '')} a month` : ''}`
+          : saves > 0
           ? `Saves ${formatPeso(saves).replace('.00', '')} a month${b.cancelledOn ? ` since ${MONTHS[new Date(b.cancelledOn + 'T00:00:00').getMonth()]}` : ''}`
           : `Stopped${b.cancelledOn ? ` ${short(b.cancelledOn)}` : ''}`
         : kind === 'look'

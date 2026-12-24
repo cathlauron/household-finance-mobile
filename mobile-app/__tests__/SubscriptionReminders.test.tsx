@@ -46,7 +46,7 @@ test('B-144: a "cancel by" day that has passed: the usual renewal reminder is ba
   expect(await about(sub([round('1', '2026-12-05', 549)], { cancelBy: '2026-11-04' }))).toEqual([['2026-12-02', 'Still want Netflix?', expect.stringContaining('₱549.00')]]);
 });
 test('B-144: the renewal amount is that month\'s own', async () => {
-  const [r] = await about(sub([round('1', '2026-12-05', 619), round('2', '2026-10-05', 549)]));
+  const [r] = await about(sub([round('1', '2026-12-05', 619), round('2', '2027-01-05', 549)]));
   expect(r[2]).toContain('₱619.00');
 });
 test('B-142: a cancelled one has no reminder', async () => {

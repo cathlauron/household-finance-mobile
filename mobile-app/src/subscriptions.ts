@@ -16,8 +16,19 @@ function shiftDay(iso: string, days: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function isCancelled(bill: Bill): boolean {
-  return !!bill.isSubscription && bill.subscriptionStatus === 'cancelled';
+// B-147 (Cath, 2026-12-24): "for those that are past due, it gets cancelled automatically as these
+// subscriptions cancel it when no payment is made on the due date". Worked out from the dates
+// each time, never saved, so both phones agree and logging the payment brings it straight back.
+export function unpaidSince(bill: Bill, today: string = todayISO()): string | null {
+  if (!bill.isSubscription) return null;
+  const late = (bill.cycles || []).filter((c) => !!c.dueDate && c.dueDate < today && num(c.amountDue) > 0 && num(c.amountPaid) <= 0);
+  return late.map((c) => c.dueDate).sort()[0] ?? null;
+}
+export function isCancelled(bill: Bill, today: string = todayISO()): boolean {
+  return !!bill.isSubscription && (bill.subscriptionStatus === 'cancelled' || unpaidSince(bill, today) !== null);
+}
+export function cancelledSince(bill: Bill, today: string = todayISO()): string | null {
+  return (bill.subscriptionStatus === 'cancelled' ? bill.cancelledOn : unpaidSince(bill, today)) ?? null;
 }
 
 // ---- What is still owed (B-142) ----
@@ -32,10 +43,8 @@ export function owedView(bill: Bill): Bill {
 }
 
 // Renew: active again from the next renewal. Unpaid months from before are never owed again.
-// Renewed on the day it was cancelled (a mistake), everything is as it was.
 export function restartSubscription(bill: Bill, today: string = todayISO()): Bill {
   const active: Bill = { ...bill, subscriptionStatus: 'active', cancelledOn: undefined };
-  if (bill.cancelledOn === today) return active;
   const cycles = bill.cycles || [];
   const kept = cycles
     .filter((c) => isCyclePaid(c) || num(c.amountPaid) > 0 || c.dueDate >= today)
@@ -110,5 +119,5 @@ export function cancelByFor(bill: Bill, today: string = todayISO()): string | nu
 }
 // The "cancel by" day that was set, while it is still ahead (or today).
 export function openCancelBy(bill: Bill, today: string = todayISO()): string | null {
-  return bill.isSubscription && !isCancelled(bill) && bill.cancelBy && bill.cancelBy >= today ? bill.cancelBy : null;
+  return bill.isSubscription && !isCancelled(bill, today) && bill.cancelBy && bill.cancelBy >= today ? bill.cancelBy : null;
 }

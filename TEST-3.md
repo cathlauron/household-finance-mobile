@@ -604,3 +604,4 @@ category names come with the next build.
 3. Open it: it says Cancelled and asks for no payment. Tap Renew: its date is the next one coming, not an old one.
 4. Long-press an active one: "Remind me to cancel by" shows a day that hasn't passed. On that day at 9:00 AM the reminder comes.
 5. Look around: Left to Spend and Still to pay, for a bill with two unpaid months.
+6. A subscription not paid on its due date is under Cancelled the next day ("Not paid on ..."). On its page, "I already paid it" logs the payment and makes it active again.

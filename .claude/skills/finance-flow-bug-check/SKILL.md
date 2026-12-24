@@ -220,6 +220,8 @@ until she picks.
 
 - 2026-12-24: **Cancelled means nothing owed.** A cancelled subscription never counts as money owed,
   whenever it was due; it shows as Cancelled and can be renewed anytime (subscriptions.ts).
+- 2026-12-24: **A past due subscription is a cancelled one.** Not paid on its due date: cancelled by
+  itself the day after (worked out, never saved). Only with the Subscription switch on; bills stay overdue.
 - 2026-12-24: **Paying a debt's full amount finishes it** (paysOffDebt). It keeps repeating only when less
   than the full amount is paid, and a part payment always stays due. With no "Pay at least" the app asks
   "Is this debt fully paid now?".

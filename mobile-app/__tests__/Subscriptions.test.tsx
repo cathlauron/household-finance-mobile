@@ -108,9 +108,26 @@ test('B-142: Renew is due next time, not for the months it was stopped', async (
   expect(mockSaved.bills[0].cycles.map((c: any) => c.dueDate)).toEqual([SOON]);
 });
 
-test('B-144: with a month past due, "cancel by" and the renewal use the next date', async () => {
-  const s = await draw('Subs', [bill('m', 'Netflix', SOON, [round(inDays(-40), 549)])]);
-  expect(text(s)).toContain(`Was due ${short(inDays(-40))}`);
+// Cath, 2026-12-24: "past due subscriptions are cancelled subscriptions".
+test('B-147: past due: under Cancelled, not on To-Pay; its page can renew it or log a payment', async () => {
+  const late = () => bill('m', 'Netflix', SOON, [round(inDays(-20), 549)]);
+  expect((await draw('Bills', [late()])).queryByTestId('bill-row-m')).toBeNull();
+  const subs = await draw('Subs', [late()]);
+  expect(subs.getByText('Renew')).toBeTruthy();
+  expect(text(subs)).toContain(`Not paid on ${short(inDays(-20))}`);
+  const page = await draw('Pay', [late()], { kind: 'bill', id: 'm' });
+  expect(text(page)).toContain(`Cancelled · not paid on ${short(inDays(-20))}`);
+  expect(page.queryByTestId('pay-detail-mark-paid')).toBeNull();
+  await act(async () => { fireEvent.press(page.getByTestId('subscription-paid')); });
+  await act(async () => { fireEvent.press(page.getByTestId('pay-mode-record')); });
+  await act(async () => { fireEvent.press(page.getByTestId('pay-from-confirm')); });
+  expect(mockSaved.bills[0].cycles.map((c: any) => [c.dueDate, c.amountPaid])).toEqual([[inDays(-20), 549], [expect.any(String), '']]);
+  // Cancelled by hand with nothing past due: there is no payment to log.
+  expect((await draw('Pay', [gone()], { kind: 'bill', id: 'g' })).queryByTestId('subscription-paid')).toBeNull();
+});
+
+test('B-144: "cancel by" is the day before the next renewal', async () => {
+  const s = await draw('Subs', [monthly()]);
   await act(async () => { fireEvent(s.getByText('Netflix'), 'longPress'); });
   expect(alert.mock.calls[0][2].map((b: any) => b.text)).toContain(`Remind me to cancel by ${short(inDays(5))}`);
 });
