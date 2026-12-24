@@ -453,3 +453,5 @@ Area: everything new since 3.8.0 (fx.ts, borrowed.ts, backDated.ts, accountTrail
 
 - H-100, 2026-12-23: done (look A, picked on Claude's recommendation at Cath's ask). "Looks right" on a row with no account opens the account list; "Approve all" leaves those rows. `__tests__/ReviewAccount.test.tsx` (6).
 - H-76, 2026-12-23: the phones' reports show Home freezing on every opening (B-132). The Calendar lag is B-134. Compare `appHealth` before and after 3.13. Still seen on the phone: To-Pay sub-tab taps about 0.5 s and one 0.74 s freeze (unclear if before or after the B-130 update).
+
+- H-101, 2026-12-24 (found in the subscriptions check, not changed): "monthly expenses" suggested in Savings, and the mood's fallback, leave out bills and debts on a custom schedule (weekly, every 2 weeks), so they can be too low. Likely, annoying. balanceProjection.ts computeMonthlyObligationsBaseline.

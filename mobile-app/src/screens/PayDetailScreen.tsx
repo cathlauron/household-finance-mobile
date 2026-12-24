@@ -29,6 +29,7 @@ import { useData } from '../DataContext';
 import { formatPeso, loanOutstandingBalance } from '../balanceProjection';
 import { getNextDueDate, recurringTypeLabel } from '../recurrence';
 import { currentCycle, paidCycles, lastPayment, markPaid, undoLastPayment, isCyclePaid, minimumDue, paysOffDebt, finishDebt, reopenDebt } from '../billPayments';
+import { isCancelled, owedView } from '../subscriptions';
 import { accountLabel } from '../transactionActions';
 import { getOverdueItems } from '../overdue';
 import { makeId } from '../utils';
@@ -196,7 +197,9 @@ export default function PayDetailScreen() {
   const name = kind === 'bill' ? (rec as Bill).name || 'Untitled bill' : (rec as Debt).creditorOrPerson || 'Debt';
   // Cath, 2026-10-27 (canvas P2): a regular payment (not a bill) is sent, not paid.
   const regular = kind === 'bill' && !!(rec as Bill).regular;
-  const cur = currentCycle(rec);
+  // B-142: a cancelled subscription only asks for what was due before it was cancelled.
+  const stopped = kind === 'bill' && isCancelled(rec as Bill);
+  const cur = currentCycle(stopped ? owedView(rec as Bill) : rec);
   const curPaid = cur ? isCyclePaid(cur) : true;
   const amount = num(cur?.amountDue);
   const finished = kind === 'debt' ? (rec as Debt).finished : undefined;
@@ -248,9 +251,12 @@ export default function PayDetailScreen() {
           <Ionicons name={icon as any} size={26} color={colors.gold} />
         </View>
         <Text style={styles.name}>{name}</Text>
-        <Text style={[styles.amount, { color: overdue ? colors.negative : colors.ink }]}>{formatPeso(finished ? 0 : amount)}</Text>
+        <Text style={[styles.amount, { color: overdue ? colors.negative : colors.ink }]}>{formatPeso(finished || (stopped && curPaid) ? 0 : amount)}</Text>
         {finished && (
           <Text style={[styles.badge, { color: colors.positive, backgroundColor: colors.okBg }]}>Fully paid off {shortDate(finished.on)}</Text>
+        )}
+        {stopped && (
+          <Text style={[styles.badge, { color: colors.inkDim, backgroundColor: colors.navy4 }]}>Cancelled{(rec as Bill).cancelledOn ? ` ${shortDate((rec as Bill).cancelledOn as string)}` : ''}</Text>
         )}
         {/* Version 2.1 (canvas S3): a bill paid in parts shows what's new and what was carried. */}
         {kind === 'bill' && !curPaid && carried > 0 && (

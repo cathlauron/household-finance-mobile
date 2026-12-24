@@ -9,7 +9,8 @@ import { Text } from '../components/AppText';
 import { useTheme } from '../ThemeContext';
 import { useData } from '../DataContext';
 import { formatPeso } from '../balanceProjection';
-import { currentCycle, paidCycles } from '../billPayments';
+import { currentCycle, isCyclePaid } from '../billPayments';
+import { cancelByFor, currentPrice, everyLabel, isCancelled, monthlyCost, nextRenewal, openCancelBy, owedView, priceWas, restartSubscription } from '../subscriptions';
 import { accountLabel } from '../transactionActions';
 import { todayISO } from '../dateUtils';
 import { requestNotificationPermission } from '../pushNotifications';
@@ -26,23 +27,10 @@ import GradientFill from '../components/GradientFill';
 // Tap a subscription to open its page. "Cancel by" asks for the day before it renews.
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function num(v: unknown): number {
-  return typeof v === 'number' ? v : 0;
-}
 function short(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso + 'T00:00:00');
   return isNaN(d.getTime()) ? iso : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
-}
-function dayBefore(iso: string): string {
-  const d = new Date(iso + 'T00:00:00');
-  d.setDate(d.getDate() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-// Monthly cost of a subscription (annual ones are spread over 12 months).
-function monthly(b: Bill): number {
-  const amt = num(currentCycle(b)?.amountDue);
-  return b.recurringType === 'annual' ? amt / 12 : amt;
 }
 
 export default function SubscriptionsScreen() {
@@ -57,39 +45,35 @@ export default function SubscriptionsScreen() {
 
   if (!model) return <LoadingView />;
   const subs = model.bills.filter((b) => b.isSubscription);
-  const active = subs.filter((b) => b.subscriptionStatus !== 'cancelled');
-  const cancelled = subs.filter((b) => b.subscriptionStatus === 'cancelled');
-  const priceUp = (b: Bill) => {
-    const last = paidCycles(b)[0];
-    const now = num(currentCycle(b)?.amountDue);
-    return last && num(last.amountPaid) > 0 && now > num(last.amountPaid) ? num(last.amountPaid) : null;
-  };
-  const needsLook = active.filter((b) => priceUp(b) !== null || !!b.cancelBy);
+  const active = subs.filter((b) => !isCancelled(b));
+  const cancelled = subs.filter(isCancelled);
+  const needsLook = active.filter((b) => priceWas(b) !== null || !!openCancelBy(b));
   const rest = active.filter((b) => !needsLook.includes(b));
-  const perMonth = active.reduce((s, b) => s + monthly(b), 0);
+  const perMonth = active.reduce((s, b) => s + monthlyCost(b), 0);
 
-  async function update(id: string, patch: Partial<Bill>) {
+  async function update(id: string, change: Partial<Bill> | ((b: Bill) => Bill)) {
     // H-21 (2026-10-22): the newest data, not the data from when the pop-up opened.
     const current = getModel() ?? model;
     if (!current) return;
     try {
-      await saveModel({ ...current, bills: current.bills.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+      await saveModel({ ...current, bills: current.bills.map((b) => (b.id === id ? (typeof change === 'function' ? change(b) : { ...b, ...change }) : b)) });
     } catch {
       Alert.alert(...alertNotSaved('this subscription'));
     }
   }
 
   function actions(b: Bill) {
-    const due = currentCycle(b)?.dueDate;
+    const cancelBy = cancelByFor(b);
+    const reminder = openCancelBy(b);
     Alert.alert(b.name || 'Subscription', undefined, [
-      ...(due && !b.cancelBy
+      ...(cancelBy && !reminder
         ? [
             {
-              text: `Remind me to cancel by ${short(dayBefore(due))}`,
+              text: `Remind me to cancel by ${short(cancelBy)}`,
               onPress: async () => {
                 // The reminder is a phone notification, so make sure the app may send one.
                 const allowed = await requestNotificationPermission().catch(() => false);
-                await update(b.id, { cancelBy: dayBefore(due) });
+                await update(b.id, { cancelBy });
                 if (!allowed) {
                   Alert.alert(
                     'Notifications are off',
@@ -100,7 +84,7 @@ export default function SubscriptionsScreen() {
             },
           ]
         : []),
-      ...(b.cancelBy ? [{ text: 'Keep it (clear the reminder)', onPress: () => update(b.id, { cancelBy: undefined }) }] : []),
+      ...(reminder ? [{ text: 'Keep it (clear the reminder)', onPress: () => update(b.id, { cancelBy: undefined }) }] : []),
       {
         text: 'Mark as cancelled',
         style: 'destructive' as const,
@@ -111,17 +95,26 @@ export default function SubscriptionsScreen() {
   }
 
   const Row = ({ b, i, kind }: { b: Bill; i: number; kind: 'look' | 'active' | 'cancelled' }) => {
-    const cur = currentCycle(b);
-    const was = priceUp(b);
+    // What is waiting: past due (also on a cancelled one, from before it was cancelled), or the next renewal.
+    const cur = currentCycle(owedView(b));
+    const late = cur && !isCyclePaid(cur) && cur.dueDate && cur.dueDate < todayISO() ? cur.dueDate : null;
+    const next = nextRenewal(b);
+    const was = priceWas(b);
+    const cancelBy = openCancelBy(b);
+    const saves = monthlyCost(b);
     const sub =
       kind === 'cancelled'
-        ? `Saves ${formatPeso(monthly(b)).replace('.00', '')} a month${b.cancelledOn ? ` since ${MONTHS[new Date(b.cancelledOn + 'T00:00:00').getMonth()]}` : ''}`
+        ? late
+          ? `Still to pay from ${short(late)}`
+          : saves > 0
+          ? `Saves ${formatPeso(saves).replace('.00', '')} a month${b.cancelledOn ? ` since ${MONTHS[new Date(b.cancelledOn + 'T00:00:00').getMonth()]}` : ''}`
+          : `Stopped${b.cancelledOn ? ` ${short(b.cancelledOn)}` : ''}`
         : kind === 'look'
         ? was !== null
-          ? `Was ${formatPeso(was).replace('.00', '')} · next on ${short(cur?.dueDate)}`
-          : `Renews ${short(cur?.dueDate)} · you set a reminder`
-        : [short(cur?.dueDate), accountLabel(model, cur?.paymentMethod)].filter(Boolean).join(' · ');
-    const tag = kind === 'look' ? (was !== null ? 'Price up' : `Cancel by ${short(b.cancelBy)}`) : null;
+          ? [`Was ${formatPeso(was).replace('.00', '')}`, cancelBy ? `cancel by ${short(cancelBy)}` : next && `next on ${short(next)}`].filter(Boolean).join(' · ')
+          : `Renews ${short(next ?? undefined)} · you set a reminder`
+        : [late ? `Was due ${short(late)}` : short(next ?? undefined), everyLabel(b), accountLabel(model, cur?.paymentMethod)].filter(Boolean).join(' · ');
+    const tag = kind === 'look' ? (was !== null ? 'Price up' : `Cancel by ${short(cancelBy ?? undefined)}`) : null;
     return (
       <TouchableOpacity
         style={[styles.row, i > 0 && styles.line]}
@@ -142,7 +135,7 @@ export default function SubscriptionsScreen() {
         {kind === 'cancelled' ? (
           <TouchableOpacity
             style={[styles.pill, { backgroundColor: colors.accentTint }]}
-            onPress={() => update(b.id, { subscriptionStatus: 'active', cancelledOn: undefined })}
+            onPress={() => update(b.id, (x) => restartSubscription(x))}
             accessibilityRole="button"
           >
             <GradientFill match={[styles.pill, { backgroundColor: colors.accentTint }]} />
@@ -150,7 +143,7 @@ export default function SubscriptionsScreen() {
           </TouchableOpacity>
         ) : (
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={[styles.amount, { color: colors.ink }]}>{formatPeso(num(cur?.amountDue)).replace('.00', '')}</Text>
+            <Text style={[styles.amount, { color: colors.ink }]}>{formatPeso(currentPrice(b)).replace('.00', '')}</Text>
             {tag && (
               <Text style={[styles.tag, was !== null ? { color: colors.negative, backgroundColor: colors.errorBg } : { color: colors.orange, backgroundColor: colors.warnBg }]}>
                 {tag}

@@ -6,14 +6,10 @@
 // monthly-equivalent cost, so subscriptions and recurring charges
 // are easy to see and compare at a glance.
 //
-// Monthly-equivalent cost is derived from the bill's most recent
-// cycle amountDue:
-//   monthly -> used as-is
-//   annual  -> divided by 12
-//   custom  -> treated as monthly for now (recurrence.ts doesn't
-//              yet implement Custom due-date math in the mobile
-//              app, so there's no reliable frequency to convert
-//              from — flagged as a simplification, not a bug)
+// Monthly-equivalent cost is derived from the bill's newest
+// price (subscriptions.ts, B-143): yearly ones over 12 months,
+// weekly ones 52 times a year, and so on. Cancelled
+// subscriptions are left out.
 // ============================================================
 
 import React from 'react';
@@ -22,6 +18,7 @@ import { Text } from '../../components/AppText';
 import { useData } from '../../DataContext';
 import { useTheme } from '../../ThemeContext';
 import { formatPeso } from '../../balanceProjection';
+import { everyLabel, isCancelled, monthlyCost } from '../../subscriptions';
 import type { Bill } from '../../types';
 import Card from '../../components/Card';
 import { PullToRefreshScrollView } from '../../PullToRefreshScrollView';
@@ -32,34 +29,8 @@ type AuditRow = {
   recurLabel: string;
 };
 
-function latestAmount(bill: Bill): number {
-  const cycles = bill.cycles || [];
-  if (cycles.length === 0) return 0;
-
-  // Prefer the cycle with the most recent dueDate that has a real amount.
-  const dated = cycles.filter((c) => c.dueDate && (parseFloat(String(c.amountDue)) || 0) > 0);
-  if (dated.length > 0) {
-    const sorted = [...dated].sort((a, b) => (a.dueDate < b.dueDate ? 1 : -1));
-    return parseFloat(String(sorted[0].amountDue)) || 0;
-  }
-
-  // Fall back to any cycle with an amount at all.
-  const anyWithAmount = cycles.find((c) => (parseFloat(String(c.amountDue)) || 0) > 0);
-  return anyWithAmount ? parseFloat(String(anyWithAmount.amountDue)) || 0 : 0;
-}
-
-function monthlyEquivalent(bill: Bill): number {
-  const amt = latestAmount(bill);
-  if (amt <= 0) return 0;
-  if (bill.recurringType === 'annual') return amt / 12;
-  // 'monthly' and 'custom' (fallback) both treated as monthly-equivalent.
-  return amt;
-}
-
 function recurLabel(bill: Bill): string {
-  if (bill.recurringType === 'annual') return 'Annual';
-  if (bill.recurringType === 'custom') return 'Custom (monthly est.)';
-  return 'Monthly';
+  return everyLabel(bill) || 'Monthly';
 }
 
 export default function SubscriptionAuditReport() {
@@ -76,10 +47,10 @@ export default function SubscriptionAuditReport() {
   }
 
   const rows: AuditRow[] = (model.bills || [])
-    .filter((b) => b.recurringType !== 'onetime')
+    .filter((b) => b.recurringType !== 'onetime' && !isCancelled(b))
     .map((b) => ({
       bill: b,
-      monthlyCost: monthlyEquivalent(b),
+      monthlyCost: monthlyCost(b),
       recurLabel: recurLabel(b),
     }))
     .filter((r) => r.monthlyCost > 0)

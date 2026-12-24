@@ -1,7 +1,8 @@
 ﻿import { isTrackedLoan, loanCoverage } from './loanSchedule';
 import { todayISO } from './dateUtils';
 import { loanOutstandingBalance } from './balanceProjection';
-import type { Loan } from './types';
+import { owedView } from './subscriptions';
+import type { Bill, Loan } from './types';
 
 type Cycle = {
   id: string;
@@ -122,7 +123,8 @@ function overdueNow(
   today: string
 ): OverdueItem[] {
   return [
-    ...scanCycles(model.bills, 'bill', today),
+    // B-142: a cancelled subscription is only late for what was due before it was cancelled.
+    ...scanCycles((model.bills || []).map((b) => owedView(b as unknown as Bill)), 'bill', today),
     ...scanCycles(model.debts, 'debt', today),
     ...scanLoans(model.loans, today),
   ].sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0));

@@ -25,7 +25,8 @@
 
 import type { HouseholdModel, Bill, Debt, Loan, IncomeSource, PaymentMethod, BalanceAccountEntry } from './types';
 import { accountEffect as investmentAccountEffect } from './investments';
-import { debtShownAmount, isCyclePaid, lastPaidDueDate } from './billPayments';
+import { isCyclePaid, lastPaidDueDate, latestOpenCycle } from './billPayments';
+import { isCancelled, owedView } from './subscriptions';
 import { customOccurrencesInMonth, stripTime } from './recurrence';
 import { computeNextPayDate } from './income';
 import { leftToSpendAmount } from './leftToSpendExtras';
@@ -248,6 +249,7 @@ export function computeMonthlyObligationsBaseline(
 
   // 1. Recurring Bills
   for (const bill of bills) {
+    if (isCancelled(bill)) continue; // B-142
     const amount = latestCycleAmount(bill);
     if (bill.recurringType === 'monthly') {
       total += amount;
@@ -463,6 +465,24 @@ function dueDaysInMonth(record: Bill | Debt, year: number, monthIndex: number): 
   );
 }
 
+// B-145: what one due date asks for. A saved round asks for its own unpaid part; a later
+// repeat, not saved yet, for the usual amount (nothing carried over). Every date used to ask
+// for everything unpaid, so with two unpaid months each of them counted both.
+function dueOnDay(record: Bill | Debt, iso: string): { amount: number; full: number } {
+  const min = toNumber((record as Debt).minPayment);
+  const cents = (v: number) => Math.round(Math.max(0, v) * 100) / 100;
+  const ask = (owed: number, carried: number) => ({ full: cents(owed), amount: cents(min > 0 ? Math.min(owed, min + carried) : owed) });
+  const rounds = (record.cycles || []).filter((c) => c.dueDate === iso && !isCyclePaid(c));
+  if (rounds.length > 0) {
+    const parts = rounds.map((c) => ask(toNumber(c.amountDue) - toNumber(c.amountPaid), toNumber(c.carriedIn)));
+    return { amount: cents(parts.reduce((s, p) => s + p.amount, 0)), full: cents(parts.reduce((s, p) => s + p.full, 0)) };
+  }
+  const open = latestOpenCycle(record);
+  if (!open || isCyclePaid(open)) return { amount: 0, full: 0 };
+  if (record.recurringType === 'onetime' || !open.dueDate) return ask(outstandingBalance(record), toNumber(open.carriedIn));
+  return ask(toNumber(open.amountDue) - toNumber(open.carriedIn), 0);
+}
+
 export function computeMonthEvents(
   model: HouseholdModel,
   year: number,
@@ -497,19 +517,19 @@ function computeMonthEventsNow(
     map[day].push(event);
   }
 
-  model.bills.forEach((bill) => {
-    const amount = Math.max(0, outstandingBalance(bill));
+  model.bills.forEach((saved) => {
+    const bill = owedView(saved); // B-142: a cancelled subscription has stopped
     dueDaysInMonth(bill, year, monthIndex).forEach((day) => {
+      const amount = dueOnDay(bill, toISO(new Date(year, monthIndex, day))).amount;
       push(day, { type: 'bill', label: bill.name || 'Bill', amount, id: bill.id, ...(bill.regular ? { regular: true } : {}) });
     });
   });
 
   model.debts.forEach((debt) => {
-    // Cath, 2026-11-24: its minimum when it has one (debtShownAmount), the full amount beside it.
-    const shown = debtShownAmount(debt);
-    const amount = Math.max(0, shown.amount);
+    // Cath, 2026-11-24: its minimum when it has one (dueOnDay), the full amount beside it.
     dueDaysInMonth(debt, year, monthIndex).forEach((day) => {
-      push(day, { type: 'debt', label: debt.creditorOrPerson || 'Debt', amount, id: debt.id, ...(shown.isMinimum ? { full: shown.full } : {}) });
+      const { amount, full } = dueOnDay(debt, toISO(new Date(year, monthIndex, day)));
+      push(day, { type: 'debt', label: debt.creditorOrPerson || 'Debt', amount, id: debt.id, ...(amount < full ? { full } : {}) });
     });
   });
 
