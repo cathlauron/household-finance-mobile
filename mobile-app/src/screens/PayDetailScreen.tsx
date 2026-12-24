@@ -32,6 +32,7 @@ import { currentCycle, paidCycles, lastPayment, markPaid, undoLastPayment, isCyc
 import { accountLabel } from '../transactionActions';
 import { getOverdueItems } from '../overdue';
 import { makeId } from '../utils';
+import { drew } from '../health/steps';
 import { todayISO, dateText } from '../dateUtils';
 import type { ThemeColors } from '../theme';
 import type { Bill, Debt, Loan, HouseholdModel, PaymentMethod, LoanPayment } from '../types';
@@ -73,6 +74,7 @@ function scheduleText(r: { recurringType?: string; dueDate?: Record<string, any>
 const FULLY_PAID_ASK = 'Yes: it stops showing as due. No: the next month stays due. To skip this question, fill in "Pay at least" in Edit.';
 
 export default function PayDetailScreen() {
+  drew('Payment page');
   const { colors } = useTheme();
   const { model, saveModel, getModel } = useData();
   const who = useWho();

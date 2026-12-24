@@ -46,6 +46,14 @@ test('a slow tap is noted, a quick one is not, and names stay out', async () => 
   expect(JSON.stringify(currentHealth())).not.toContain('Mama');
 });
 
+test('B-141: a slow button says what ran during it', async () => {
+  const { drew } = require('../src/health/steps');
+  timedTap('pay-from-confirm', undefined, () => { const until = Date.now() + 340; while (Date.now() < until); drew('Payment page'); });
+  await settle();
+  const row = currentHealth().rows.find((r) => r.tap === 'pay-from-confirm');
+  expect(row?.detail).toContain('drew Payment page');
+});
+
 test('a button with an error still shows its error, and the next tap still works', async () => {
   expect(() => timedTap('x', undefined, () => { throw new Error('boom'); })).toThrow('boom');
   await settle();

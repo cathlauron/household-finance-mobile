@@ -84,7 +84,7 @@ export function timedTap<A extends unknown[]>(testID: unknown, label: unknown, r
         const now = Date.now();
         measuredUntil = now;
         // Left the app in the middle (a photo, a share sheet): the time says nothing.
-        if (now - from >= SLOW_TAP_MS && inUse() && leftAt < from) note({ kind: 'slowTap', screen: where, tap, ms: now - from });
+        if (now - from >= SLOW_TAP_MS && inUse() && leftAt < from) note({ kind: 'slowTap', screen: where, tap, detail: whatRan(from, now, startedAt, cameBackAt), ms: now - from });
       }, 0)
     );
   }
