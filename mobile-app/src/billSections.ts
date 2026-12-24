@@ -1,5 +1,5 @@
 import type { Bill, HouseholdModel } from './types';
-import { currentCycle, isCyclePaid, wasPaidThisMonth } from './billPayments';
+import { currentCycle, isCyclePaid, openRounds, wasPaidThisMonth } from './billPayments';
 import { isCancelled } from './subscriptions';
 import { getNextDueDate } from './recurrence';
 import { priorityRank } from './priority';
@@ -24,8 +24,8 @@ export function billDue(b: Bill): Date | null {
 }
 
 // B-146: every unpaid month up to a day, not only the oldest.
-export function billOwedUntil(b: Bill, untilISO: string): { amount: number; months: number } {
-  const rounds = (b.cycles || []).filter((c) => !isCyclePaid(c) && !!c.dueDate && c.dueDate <= untilISO);
+export function billOwedUntil(b: Bill, untilISO: string, today?: string): { amount: number; months: number } {
+  const rounds = openRounds(b, untilISO, today); // B-149: missed months too
   if (rounds.length <= 1) return { amount: billAmount(b), months: 1 };
   return { amount: rounds.reduce((sum, c) => sum + Math.max(0, num(c.amountDue) - num(c.amountPaid)), 0), months: rounds.length };
 }
@@ -65,7 +65,7 @@ export function billSections(model: Pick<HouseholdModel, 'bills'>, today: Date, 
   const unpaid = onlyBills.filter((b) => billDue(b) !== null);
   const dueThisMonth = bills.filter((b) => billDue(b) !== null && (late(b) || (billDue(b) as Date) <= monthEnd));
   const endISO = isoOf(monthEnd);
-  const owed = (list: Bill[]) => list.reduce((sum, b) => sum + billOwedUntil(b, endISO).amount, 0);
+  const owed = (list: Bill[]) => list.reduce((sum, b) => sum + billOwedUntil(b, endISO, isoOf(start)).amount, 0);
   return {
     sections: [
       { title: 'Overdue', items: unpaid.filter(late) },

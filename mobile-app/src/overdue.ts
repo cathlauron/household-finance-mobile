@@ -2,7 +2,8 @@
 import { todayISO } from './dateUtils';
 import { loanOutstandingBalance } from './balanceProjection';
 import { owedView } from './subscriptions';
-import type { Bill, Loan } from './types';
+import { withMissed } from './billPayments';
+import type { Bill, Debt, Loan } from './types';
 
 type Cycle = {
   id: string;
@@ -124,8 +125,9 @@ function overdueNow(
 ): OverdueItem[] {
   return [
     // B-142: a cancelled subscription is never late.
-    ...scanCycles((model.bills || []).map((b) => owedView(b as unknown as Bill)), 'bill', today),
-    ...scanCycles(model.debts, 'debt', today),
+    // B-149: every missed month, not only the saved one.
+    ...scanCycles((model.bills || []).map((b) => withMissed(owedView(b as unknown as Bill), today)), 'bill', today),
+    ...scanCycles((model.debts || []).map((d) => withMissed(d as unknown as Debt, today)), 'debt', today),
     ...scanLoans(model.loans, today),
   ].sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0));
 }

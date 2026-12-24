@@ -147,6 +147,9 @@ test('B-143: Price up shows the price before, never a carried amount', async () 
 });
 
 test('B-146: "Still to pay this month" counts every unpaid month, not only the oldest', async () => {
-  const b = bill('b', 'House', SOON, [round(inDays(-70), 2300), round(inDays(-35), 2300)], { isSubscription: false });
+  const b = bill('b', 'House', SOON, [round(inDays(-35), 2300), round(inDays(0), 2300)], { isSubscription: false });
   expect(text(await draw('Bills', [b]))).toContain('₱4,600.00');
+  // B-149 (Cath's rule since): both of them past, so this month's own is owed as well.
+  const c = bill('b', 'House', SOON, [round(inDays(-70), 2300), round(inDays(-35), 2300)], { isSubscription: false });
+  expect(text(await draw('Bills', [c]))).toMatch(/₱(6,900|9,200)\.00/);
 });
