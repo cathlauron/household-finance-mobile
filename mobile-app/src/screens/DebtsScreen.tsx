@@ -362,8 +362,11 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
           JSON.stringify(d.dueDate || {}) !== JSON.stringify(dueDate) ||
           (dueNowInput !== dueNowOriginal && !!curC && !isCyclePaid(curC) && !!dueNowISO && curC.dueDate !== dueNowISO);
         const cycles = withEditedCurrentCycle(d.cycles, { amountDue: parsedAmount, paymentMethod: paymentMethodInput, feesPortion: parsedFeesPortion }, dueNowISO, scheduleChanged);
+        // B-139: a finished debt stays finished unless it is given a new schedule.
+        const { finished, ...open } = d;
+        const stays = !!finished && !scheduleChanged;
         return {
-          ...d,
+          ...(stays ? d : open),
           creditorOrPerson: trimmedCreditor,
           category: categoryInput.trim(),
           notes: notesInput,
@@ -373,7 +376,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
           recurringType: recurTypeInput,
           ...customFields,
           dueDate,
-          cycles,
+          cycles: stays ? d.cycles : cycles,
         };
       });
     } else {
@@ -590,12 +593,15 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
           </View>
         ))}
 
-        {grouped.paidThisMonth.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionHeader}>Paid this month</Text>
+        {[
+          { title: 'Paid this month', list: grouped.paidThisMonth.filter((d) => !d.finished) },
+          { title: 'Paid off', list: grouped.paidOff },
+        ].map(({ title, list }) => list.length > 0 && (
+          <View key={title} style={styles.section}>
+            <Text style={styles.sectionHeader}>{title}</Text>
             <View style={styles.group}>
               <GradientFill match={styles.group} />
-              {grouped.paidThisMonth.map((debt, rowIndex) => {
+              {list.map((debt, rowIndex) => {
                 const last = paidCycles(debt)[0];
                 return (
                   <PayRow
@@ -603,7 +609,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
                     testID={`debt-paid-row-${debt.id}`}
                     icon="people-outline"
                     title={debt.creditorOrPerson || 'Debt'}
-                    sub={`Paid ${last?.paidDate ? dateText(new Date(last.paidDate + 'T00:00:00')) : ''}`}
+                    sub={debt.finished ? `Fully paid off ${dateText(new Date(debt.finished.on + 'T00:00:00'))}` : `Paid ${last?.paidDate ? dateText(new Date(last.paidDate + 'T00:00:00')) : ''}`}
                     amount={formatPeso(Number(last?.amountPaid) || 0)}
                     amountColor={colors.inkDim}
                     badge={{ text: 'Paid', tone: 'paid' }}
@@ -616,7 +622,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
               })}
             </View>
           </View>
-        )}
+        ))}
 
       </PullToRefreshScrollView>
       )}

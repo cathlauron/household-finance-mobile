@@ -218,6 +218,10 @@ until she picks.
 - 2026-11-24: **Calendar widgets** like the iPhone's, in the mood colour: small today, small month, medium both. The widget works out today itself when it draws.
 - 2026-11-14: **Foreign wallets on Accounts** (mockup accounts-foreign, all 3 parts): shown and edited in their own currency with the rate; a new cash account can pick a currency. A wallet keeps the currency it was started with.
 
+- 2026-12-24: **Paying a debt's full amount finishes it** (paysOffDebt). It keeps repeating only when less
+  than the full amount is paid, and a part payment always stays due. With no "Pay at least" the app asks
+  "Is this debt fully paid now?".
+
 ## Same kind of thing, same behaviour
 
 Many of Cath's bugs were one sibling getting a fix the others didn't. When you check or fix

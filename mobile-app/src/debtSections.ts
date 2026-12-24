@@ -25,6 +25,7 @@ export function debtDue(d: Debt): Date | null {
 export type DebtSections = {
   sections: { title: string; items: Debt[] }[];
   paidThisMonth: Debt[];
+  paidOff: Debt[]; // B-139: finished debts, the newest first
   stillToPay: number; // Cath, 2026-11-24: the minimums, where a debt has one
   stillToPayFull: number; // everything still owed on those debts
   noDateTotal: number;
@@ -64,6 +65,7 @@ export function debtSections(model: Pick<HouseholdModel, 'debts'>, today: Date, 
   return {
     sections,
     paidThisMonth,
+    paidOff: debts.filter((d) => d.finished).sort((a, b) => (a.finished!.on < b.finished!.on ? 1 : -1)),
     stillToPay: Math.round(dueThisMonth.reduce((s, d) => s + debtShownAmount(d).amount, 0) * 100) / 100,
     stillToPayFull: Math.round(dueThisMonth.reduce((s, d) => s + debtShownAmount(d).full, 0) * 100) / 100,
     noDateTotal: sum(noDate),
