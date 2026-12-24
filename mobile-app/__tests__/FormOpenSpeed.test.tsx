@@ -79,3 +79,28 @@ test('The Transactions tab only draws its older days while it is the tab showing
     jest.useRealTimers();
   }
 }, 60000);
+
+// B-136 (both phones' reports, 2026-12-24: Home freezes just after the app opens): the
+// Transactions tab is built behind Home in one go, and that first go drew 60 days of rows.
+test('Behind Home, the Transactions tab first draws only about a screenful of rows', async () => {
+  yearOfSpending();
+  // Five a day, like a busy household.
+  mockModel.manualTransactions = mockModel.manualTransactions.flatMap((t: any) => [0, 1, 2, 3, 4].map((k) => ({ ...t, id: `${t.id}-${k}`, label: `Thing ${t.id}-${k}` })));
+  const { PageActiveContext } = require('../src/pageActive');
+  const Screen = require('../src/screens/TransactionsScreen').default;
+  jest.useFakeTimers();
+  try {
+    const page = (showing: boolean) => <ThemeProvider><PageActiveContext.Provider value={showing}><Screen /></PageActiveContext.Provider></ThemeProvider>;
+    const view = render(page(false));
+    await act(async () => { jest.advanceTimersByTime(3000); });
+    const rows = () => view.queryAllByText(/^Thing t/).length;
+    expect(rows()).toBeGreaterThanOrEqual(15);
+    expect(rows()).toBeLessThanOrEqual(30);
+    // Once it is the tab showing, the older ones follow.
+    view.rerender(page(true));
+    for (let i = 0; i < 4; i++) await act(async () => { jest.advanceTimersByTime(130); });
+    expect(rows()).toBeGreaterThan(100);
+  } finally {
+    jest.useRealTimers();
+  }
+}, 60000);
