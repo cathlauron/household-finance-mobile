@@ -92,7 +92,7 @@ function TabIcon({
 // opens Transactions with the "New transaction" sheet already up.
 const TAB_BAR_HEIGHT = 68;
 // On To-Pay it adds whatever is showing there (bill, debt or loan) instead.
-const TOPAY_ADD_LABEL = { bills: 'Add a bill', debts: 'Add a debt', loans: 'Add a loan' } as const;
+const TOPAY_ADD_LABEL = { all: 'Add a bill, debt or loan', bills: 'Add a bill', debts: 'Add a debt', loans: 'Add a loan' } as const;
 // Which tab is showing, kept outside MainTabs. If MainTabs itself re-rendered on every
 // tab change, the tab navigator would restart its slide halfway and the old screen would
 // vanish instantly (the "pop"). Only the + button listens to this.

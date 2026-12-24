@@ -111,7 +111,7 @@ test('Borrowed: money in, and a loan in To-Pay', async () => {
   // And in To-Pay › Loans.
   await app.text('Done').click();
   await app.page.getByRole('tab', { name: 'To-Pay' }).first().click();
-  await app.text('Loans').click();
+  await app.page.getByRole('tab', { name: 'Loans', exact: true }).click();
   await app.page.waitForTimeout(1200);
   assert.match(await app.body(), /Ate Joy/);
   assert.deepEqual(app.errors, []);

@@ -20,6 +20,9 @@ import FormSwapFade from '../components/FormSwapFade';
 import { SheetBar, BigAmount, FormGroup, InputRow, AmountRow, PickerRow, Footnote, Choices, AccountChoices, accountName, useOpenRow, repeatLabel, REPEAT_CHOICES, scheduleLabel, nextDateFor, nextDateText, ScheduleChoices, InlineField, InlineAmount, OwnChoiceField } from '../components/SimpleForm';
 import { paymentMethodColor } from '../components/CardFace';
 import PayRow from '../components/PayRow';
+import { PaySectionHeader } from '../components/PayListParts';
+import { dueWords } from '../toPayList';
+import { payNow } from '../payNow';
 import CustomScheduleFields, { customFreqLabel, parseCustom } from '../components/CustomScheduleFields';
 import PriorityPick from '../components/PriorityPick';
 import { Priority, priorityRank } from '../priority';
@@ -523,7 +526,6 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
   // month, "still to pay this month", and the no-due-date total in one card.
   const grouped = debtSections(model, new Date(), overdueDebtIds);
   const debts = model.debts;
-  const fmtDue = (d: Date | null) => (d ? dateText(d, { weekday: true }) : 'No date set');
   const openDebt = (debt: Debt) => navigation.navigate('PayDetail', { kind: 'debt', id: debt.id });
 
   return (
@@ -553,16 +555,15 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
 
         {grouped.sections.map((sec) => sec.items.length === 0 ? null : (
           <View key={sec.title} style={styles.section}>
-            <Text style={[styles.sectionHeader, sec.title === 'Overdue' && { color: colors.negative }]}>{sec.title}</Text>
+            <PaySectionHeader title={sec.title} total={sec.items.length > 1 ? sec.items.reduce((sum, d) => sum + debtShownAmount(d).amount, 0) : undefined} />
             <View style={styles.group}>
               <GradientFill match={styles.group} />
               {sec.items.map((debt, rowIndex) => {
                 const due = debtDue(debt);
                 const isOverdue = overdueDebtIds.has(debt.id);
-                const days = due ? Math.round((due.getTime() - new Date(new Date().setHours(0, 0, 0, 0)).getTime()) / 86400000) : Infinity;
                 // Cath, 2026-11-24: a debt with "Pay at least" shows its minimum, of the full amount.
                 const shown = debtShownAmount(debt);
-                const dueText = due ? `${isOverdue ? 'Was due' : 'Due'} ${fmtDue(due)}` : 'Pay when you can';
+                const dueText = due ? dueWords(due, isOverdue) : 'Pay when you can';
                 return (
                   <SwipeableRow
                     key={debt.id}
@@ -575,10 +576,10 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
                       testID={`debt-row-${debt.id}`}
                       glow={arrived === debt.id}
                       addedBy={debt.addedBy}
-                      icon="people-outline"
+                      onPay={() => payNow('debt', debt.id)}
+                      payTestID={`pay-now-${debt.id}`}
                       title={debt.creditorOrPerson || 'Debt'}
                       sub={shown.isMinimum ? `${dueText} · pay at least` : dueText}
-                      badge={isOverdue ? { text: 'Overdue', tone: 'overdue' } : due && days <= 7 && days >= 0 ? { text: days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, tone: 'soon' } : undefined}
                       priority={debt.priority}
                       amount={formatPeso(shown.isMinimum ? shown.amount : debtAmount(debt))}
                       amountNote={shown.isMinimum ? `of ${formatPeso(shown.full)}` : undefined}
@@ -598,7 +599,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
           { title: 'Paid off', list: grouped.paidOff },
         ].map(({ title, list }) => list.length > 0 && (
           <View key={title} style={styles.section}>
-            <Text style={styles.sectionHeader}>{title}</Text>
+            <PaySectionHeader title={title} />
             <View style={styles.group}>
               <GradientFill match={styles.group} />
               {list.map((debt, rowIndex) => {
@@ -607,7 +608,6 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
                   <PayRow
                     key={debt.id}
                     testID={`debt-paid-row-${debt.id}`}
-                    icon="people-outline"
                     title={debt.creditorOrPerson || 'Debt'}
                     sub={debt.finished ? `Fully paid off ${dateText(new Date(debt.finished.on + 'T00:00:00'))}` : `Paid ${last?.paidDate ? dateText(new Date(last.paidDate + 'T00:00:00')) : ''}`}
                     amount={formatPeso(Number(last?.amountPaid) || 0)}

@@ -605,3 +605,11 @@ category names come with the next build.
 4. Long-press an active one: "Remind me to cancel by" shows a day that hasn't passed. On that day at 9:00 AM the reminder comes.
 5. Look around: Left to Spend and Still to pay, for a bill with two unpaid months.
 6. A subscription not paid on its due date is under Cancelled the next day ("Not paid on ..."). On its page, "I already paid it" logs the payment and makes it active again.
+
+## 48. To-Pay as one list (2026-12-24). Needs the next update.
+1. Open To-Pay: it opens on All. Past due is first and red, then This week, then what comes after. The total is Bills, Debts and Loans together.
+2. Tap Pay on a row: the pay sheet opens right there. Pay it: the total and the green bar move, and the row goes to "Paid this month".
+3. Tap a row anywhere else: its page opens, as before. Undo a payment there within 15 minutes.
+4. Tap Bills, Debts and Loans, and swipe between them: the green button follows your finger.
+5. Tap + on All: New bill opens, with Bill, Debt and Loan at the top. After Add you are back on All and the new one lights up.
+6. Look around: a trip item with a due date opens its trip; money you lent is only under Loans.

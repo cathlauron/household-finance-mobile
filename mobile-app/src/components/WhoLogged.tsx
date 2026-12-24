@@ -30,13 +30,14 @@ function when(ms?: number): string {
 }
 
 // Put inside the icon's own View (that View must not clip: no overflow 'hidden').
-export function WhoBadge({ by }: { by?: string }) {
+// inline: after a name (To-Pay's rows have no icon to sit on), not on an icon's corner.
+export function WhoBadge({ by, inline }: { by?: string; inline?: boolean }) {
   const { colors } = useTheme();
   const { others } = useWho();
   if (!others(by)) return null;
   return (
     <View
-      style={[styles.badge, { backgroundColor: colors.navy3, borderColor: colors.navy3 }]}
+      style={[styles.badge, { backgroundColor: colors.navy3, borderColor: colors.navy3 }, inline && [styles.badgeInline, { backgroundColor: colors.accentTint, borderColor: colors.accentTint }]]}
       accessibilityLabel={`Logged by ${by}`}
     >
       <Text style={[styles.letter, { color: (colors as any).indigo ?? colors.inkDim }]}>{by.charAt(0).toUpperCase()}</Text>
@@ -60,5 +61,6 @@ export function WhoFootnote({ addedBy, createdAt, changedBy, changedAt, style }:
 const styles = StyleSheet.create({
   // 2.2 (approved P2): 18-point circle with an 11-point letter (was 15 / 9), easier to read.
   badge: { position: 'absolute', right: -5, bottom: -5, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, elevation: 1 },
+  badgeInline: { position: 'relative', right: 0, bottom: 0, marginLeft: 6, elevation: 0 },
   letter: { fontSize: 11, fontWeight: '700', lineHeight: 13 },
 });

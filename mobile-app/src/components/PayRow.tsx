@@ -13,7 +13,8 @@ import ArrivalGlow from './ArrivalGlow';
 // Tapping opens the full Bill / Debt / Loan page.
 
 type Props = {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  // Left out on To-Pay's lists since 2026-12-24 (mockup to-pay-cleaner B: name, date, amount, Pay).
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
   title: string;
   sub: string;
   amount: string;
@@ -33,9 +34,13 @@ type Props = {
   // H-45 (Cath, 2026-10-29, canvas B14): paid. The layout stays; one line runs from the start
   // of the name to the end of the amount, and the whole row is faded.
   paid?: boolean;
+  // Cath, 2026-12-24 (mockup B): Pay on the row opens the pay sheet; the rest opens its page.
+  onPay?: () => void;
+  payLabel?: string;
+  payTestID?: string;
 };
 
-export default function PayRow({ icon, title, sub, amount, amountColor, amountNote, badge, divider, priority, onPress, testID, addedBy, glow, paid }: Props) {
+export default function PayRow({ icon, title, sub, amount, amountColor, amountNote, badge, divider, priority, onPress, testID, addedBy, glow, paid, onPay, payLabel = 'Pay', payTestID }: Props) {
   const { colors } = useTheme();
   // Where the name's line sits, so the paid line goes through its middle.
   const [nameMid, setNameMid] = useState(11);
@@ -48,22 +53,23 @@ export default function PayRow({ icon, title, sub, amount, amountColor, amountNo
       ? { color: colors.positive, bg: colors.okBg }
       : { color: colors.inkDim, bg: colors.navy1 }
     : null;
-  return (
+  const look = [styles.row, { backgroundColor: colors.navy3 }, divider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.navy4 }];
+  const body = (
     <TouchableOpacity
       testID={testID}
       onPress={onPress}
       activeOpacity={0.6}
       accessibilityRole="button"
       accessibilityLabel={`${title}${priority ? `, ${priority} priority` : ''}, ${amount}, ${sub}${badge ? `, ${badge.text}` : ''}${paid && !badge ? ', paid' : ''}`}
-      style={[styles.row, { backgroundColor: colors.navy3 }, divider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.navy4 }]}
+      style={onPay ? styles.rowMain : look}
     >
-      <GradientFill match={[styles.row, { backgroundColor: colors.navy3 }, divider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.navy4 }]} />
-      {glow && <ArrivalGlow />}
-      <View style={[styles.tile, { backgroundColor: colors.accentTint }, paid && { opacity: 0.6 }]}>
+      {!onPay && <GradientFill match={look} />}
+      {!onPay && glow && <ArrivalGlow />}
+      {icon && <View style={[styles.tile, { backgroundColor: colors.accentTint }, paid && { opacity: 0.6 }]}>
         <GradientFill match={[styles.tile, { backgroundColor: colors.accentTint }]} />
         <Ionicons name={icon} size={17} color={colors.gold} />
         <WhoBadge by={addedBy} />
-      </View>
+      </View>}
       <View style={[styles.content, paid && styles.paidContent]}>
       <View style={styles.main}>
         <View style={styles.titleRow} onLayout={(e) => setNameMid(e.nativeEvent.layout.y + e.nativeEvent.layout.height / 2)}>
@@ -74,6 +80,7 @@ export default function PayRow({ icon, title, sub, amount, amountColor, amountNo
             const bg = priority === 'high' ? colors.errorBg : priority === 'medium' ? colors.warnBg : colors.okBg;
             return <Text style={[styles.prTag, { color: c, backgroundColor: bg }]}>{priority.charAt(0).toUpperCase() + priority.slice(1)}</Text>;
           })()}
+          {!icon && <WhoBadge by={addedBy} inline />}
         </View>
         <Text style={[styles.sub, { color: colors.inkDim }]} numberOfLines={1}>{sub}</Text>
       </View>
@@ -86,10 +93,26 @@ export default function PayRow({ icon, title, sub, amount, amountColor, amountNo
       </View>
     </TouchableOpacity>
   );
+  if (!onPay) return body;
+  // Two buttons side by side (not one inside the other), so a screen reader finds both.
+  return (
+    <View style={[look, styles.rowWithPay]}>
+      <GradientFill match={[look, styles.rowWithPay]} />
+      {glow && <ArrivalGlow />}
+      {body}
+      <TouchableOpacity testID={payTestID} onPress={onPay} activeOpacity={0.5} accessibilityRole="button" accessibilityLabel={`${payLabel} ${title}`} style={styles.pay}>
+        <Text style={[styles.payText, { color: colors.gold }]}>{payLabel}</Text>
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: 16, paddingVertical: 10 },
+  rowWithPay: { paddingHorizontal: 0, paddingVertical: 0, alignItems: 'stretch' },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4, paddingVertical: 10 },
+  pay: { minWidth: 60, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  payText: { fontSize: 15, fontWeight: '700' },
   tile: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   main: { flex: 1, marginRight: 8 },
   // The name and the amount side by side; tops lined up so one line can run across both.

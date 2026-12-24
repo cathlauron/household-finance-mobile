@@ -11,7 +11,8 @@ export function expectArrival(kind: string, beforeIds: string[]) {
 
 // The new id for this list, if one was expected and has arrived (forgotten once used).
 export function takeExpectedArrival(kind: string, ids: string[]): string | null {
-  if (!pending || pending.kind !== kind) return null;
+  // To-Pay's All list ('all') shows bills, debts and loans, so it finds any of the three.
+  if (!pending || (pending.kind !== kind && !(kind === 'all' && ['bills', 'debts', 'loans'].includes(pending.kind)))) return null;
   if (Date.now() - pending.at > 2 * 60 * 1000) {
     pending = null;
     return null;

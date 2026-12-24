@@ -7,18 +7,24 @@ import { requestToPayTab } from './openToPayTabRequest';
 // ToPayScreen reports its sub-tab here; Bills/Debts/Loans listen for "add" requests.
 
 export type ToPaySub = 'bills' | 'debts' | 'loans';
+// Cath, 2026-12-24 (one list): To-Pay opens on All; the other three show only their own kind.
+export type ToPayView = 'all' | ToPaySub;
 
-let currentSub: ToPaySub = 'bills';
-const subListeners = new Set<(s: ToPaySub) => void>();
+let currentSub: ToPayView = 'all';
+const subListeners = new Set<(s: ToPayView) => void>();
 const addListeners = new Set<(s: ToPaySub, date?: string) => void>();
 
-export function setToPaySub(sub: ToPaySub) {
+export function setToPaySub(sub: ToPayView) {
   currentSub = sub;
   subListeners.forEach((l) => l(sub));
 }
 
-export function useToPaySub(): ToPaySub {
-  const [sub, setSub] = useState<ToPaySub>(currentSub);
+export function getToPaySub(): ToPayView {
+  return currentSub;
+}
+
+export function useToPaySub(): ToPayView {
+  const [sub, setSub] = useState<ToPayView>(currentSub);
   useEffect(() => {
     subListeners.add(setSub);
     setSub(currentSub);
@@ -30,8 +36,14 @@ export function useToPaySub(): ToPaySub {
 }
 
 // date (Version 2.2, calendar +): the new bill / debt / loan starts on that day.
+// On All it opens the bill form, whose Bill | Debt | Loan switch covers the other two.
 export function requestToPayAdd(date?: string) {
-  addListeners.forEach((l) => l(currentSub, date));
+  if (currentSub === 'all') {
+    switchToPayAdd('bills', { amount: '', name: '', date });
+    return;
+  }
+  const sub = currentSub;
+  addListeners.forEach((l) => l(sub, date));
 }
 
 // Used by Bills/Debts/Loans: runs `open` when the + is tapped while that list is showing.

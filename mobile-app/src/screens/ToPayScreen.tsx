@@ -1,6 +1,6 @@
 import { drew } from '../health/steps';
 import React, { useCallback, useState, useEffect } from 'react';
-import { View, StyleSheet, SafeAreaView } from 'react-native';
+import { StyleSheet, SafeAreaView } from 'react-native';
 import { useTheme } from '../ThemeContext';
 import SlidingPages from '../components/SlidingPages';
 import { useNavigation } from '@react-navigation/native';
@@ -11,22 +11,25 @@ import { useStickyState } from '../stickyState';
 import BillsScreen from './BillsScreen';
 import DebtsScreen from './DebtsScreen';
 import LoansScreen from './LoansScreen';
+import AllToPayScreen from './AllToPayScreen';
+import PayNowHost from '../components/PayNowHost';
 import { subscribeToOpenBillRequest, OpenBillRequest } from '../openBillRequest';
 import { subscribeToOpenDebtRequest, OpenDebtRequest } from '../openDebtRequest';
 import { subscribeToOpenLoanRequest, OpenLoanRequest } from '../openLoanRequest';
 import { subscribeToToPayTabRequest, consumePendingToPayTab } from '../openToPayTabRequest';
 
-import { Ionicons } from '@expo/vector-icons';
-
-type SubTab = 'bills' | 'debts' | 'loans';
+type SubTab = 'all' | 'bills' | 'debts' | 'loans';
 
 // The reminder (bill id) that last opened this screen on Bills.
 let lastHandledOpenBillId: string | undefined;
 
-const TOPAY_TABS: { id: SubTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'bills', label: 'Bills', icon: 'receipt-outline' },
-  { id: 'debts', label: 'Debts', icon: 'card-outline' },
-  { id: 'loans', label: 'Loans', icon: 'business-outline' },
+// Cath, 2026-12-24 (picked "One list, urgent first", mockup to-pay-cleaner B): To-Pay opens on
+// everything together; Bills, Debts and Loans show only their own kind.
+const TOPAY_TABS: { id: SubTab; label: string; testID: string }[] = [
+  { id: 'all', label: 'All', testID: 'topay-tab-all' },
+  { id: 'bills', label: 'Bills', testID: 'topay-tab-bills' },
+  { id: 'debts', label: 'Debts', testID: 'topay-tab-debts' },
+  { id: 'loans', label: 'Loans', testID: 'topay-tab-loans' },
 ];
 
 interface ToPayScreenProps {
@@ -36,7 +39,7 @@ interface ToPayScreenProps {
 function ToPayScreen({ initialOpenBillId }: ToPayScreenProps) {
   drew('To-Pay');
   const { colors } = useTheme();
-  const [activeSubTab, setActiveSubTab] = useStickyState<SubTab>('toPay.sub', 'bills');
+  const [activeSubTab, setActiveSubTab] = useStickyState<SubTab>('toPay.sub', 'all');
   const [swipeOpenRequest, setSwipeOpenRequest] = useState<OpenBillRequest | null>(null);
   const [swipeOpenDebtRequest, setSwipeOpenDebtRequest] = useState<OpenDebtRequest | null>(null);
   const [swipeOpenLoanRequest, setSwipeOpenLoanRequest] = useState<OpenLoanRequest | null>(null);
@@ -110,13 +113,16 @@ function ToPayScreen({ initialOpenBillId }: ToPayScreenProps) {
       <SlidingPages<SubTab>
         testID="topay-pages"
         accessibilityLabel="Show"
-        options={TOPAY_TABS.map((t) => ({ id: t.id, label: t.label, testID: `topay-tab-${t.id}` }))}
+        pills
+        options={TOPAY_TABS}
         value={activeSubTab}
         onChange={setActiveSubTab}
         switcherWrapStyle={styles.switcherRow}
         edgeToTabs={{ index: toPayIndex, count: TAB_ORDER.length, go: (d) => navigation.navigate(TAB_ORDER[toPayIndex + d]) }}
         renderPage={(id) =>
-          id === 'bills' ? (
+          id === 'all' ? (
+            <AllToPayScreen />
+          ) : id === 'bills' ? (
             <BillsScreen
               openBillId={swipeOpenRequest ? swipeOpenRequest.billId : initialOpenBillId}
               openBillNonce={swipeOpenRequest ? swipeOpenRequest.nonce : undefined}
@@ -136,6 +142,8 @@ function ToPayScreen({ initialOpenBillId }: ToPayScreenProps) {
           )
         }
       />
+      {/* The pay sheet behind Pay on the rows. */}
+      <PayNowHost />
     </SafeAreaView>
   );
 }

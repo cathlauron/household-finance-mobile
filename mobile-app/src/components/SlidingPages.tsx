@@ -3,6 +3,7 @@ import { InteractionManager, LayoutChangeEvent, StyleProp, StyleSheet, useWindow
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { cancelAnimation, Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import SegmentedControl from './SegmentedControl';
+import PillTabs from './PillTabs';
 import { holdForSubPages, heldOnUI, SwipeTabsContext } from '../navigation/swipeTabs';
 import { commitTabDrag, edgeGive, releaseTabDrag, setTabDrag } from '../navigation/tabDrag';
 import { hapticSelection } from '../haptics';
@@ -37,6 +38,8 @@ type Props<T extends string> = {
   // The row the switcher sits in (padding); the switcher's own style.
   switcherWrapStyle?: StyleProp<ViewStyle>;
   switcherStyle?: StyleProp<ViewStyle>;
+  // To-Pay (Cath, 2026-12-24, mockup B): round buttons instead of the grey track.
+  pills?: boolean;
   // Hide the switcher (and stop swiping), e.g. while a page shows only a form.
   hideSwitcher?: boolean;
   // Anything shown between the switcher and the pages.
@@ -62,6 +65,7 @@ export default function SlidingPages<T extends string>({
   accessibilityLabel,
   switcherWrapStyle,
   switcherStyle,
+  pills,
   hideSwitcher,
   between,
   inline,
@@ -295,14 +299,18 @@ export default function SlidingPages<T extends string>({
     <View style={inline ? undefined : styles.wrap} testID={testID}>
       {!hideSwitcher && (
         <View style={switcherWrapStyle}>
-          <SegmentedControl<T>
-            accessibilityLabel={accessibilityLabel}
-            options={options}
-            value={value}
-            onChange={onChange}
-            style={switcherStyle}
-            progress={pos}
-          />
+          {pills ? (
+            <PillTabs<T> accessibilityLabel={accessibilityLabel} options={options} value={value} onChange={onChange} progress={pos} />
+          ) : (
+            <SegmentedControl<T>
+              accessibilityLabel={accessibilityLabel}
+              options={options}
+              value={value}
+              onChange={onChange}
+              style={switcherStyle}
+              progress={pos}
+            />
+          )}
         </View>
       )}
       {between}
