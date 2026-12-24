@@ -4,7 +4,7 @@ import { isTrackedLoan, loanCoverage, loanScheduledDates } from './loanSchedule'
 import { nextEventDate, eventBudget } from './eventDates';
 import { tripItemsDue } from './tripDue';
 import { owedView } from './subscriptions';
-import { withMissed } from './billPayments';
+import { openRounds, withMissed } from './billPayments';
 
 // H-52 (Cath, 2026-10-29): Left to Spend takes off EVERYTHING due before the next payday:
 // "bills, debts, loans, plans, as long as the date falls before the next pay date". Her
@@ -81,6 +81,10 @@ export function leftToSpendItems(model: HouseholdModel, today: Date, target: Dat
 
   // The calendar's events from today to the Left to Spend date. Today: only bills, debts and
   // loans still unpaid (today's transactions, moves and paydays are already in the balances).
+  // B-150: missed ones that never add up: the next one takes the place of the one past due.
+  const replaced = new Set<string>();
+  for (const r of [...(model.bills || []), ...(model.debts || [])])
+    if (r.oneAtATime && openRounds(r, todayISO, todayISO).some((c) => c.dueDate < todayISO)) replaced.add(r.id);
   let y = today.getFullYear();
   let m = today.getMonth();
   while (y < target.getFullYear() || (y === target.getFullYear() && m <= target.getMonth())) {
@@ -91,6 +95,7 @@ export function leftToSpendItems(model: HouseholdModel, today: Date, target: Dat
       for (const ev of events[Number(day)]) {
         if (ev.type === 'loan' && ev.id && tracked.has(ev.id)) continue; // counted from its schedule below
         if (d === todayISO && ev.type !== 'bill' && ev.type !== 'debt' && ev.type !== 'loan') continue;
+        if (ev.id && replaced.delete(ev.id)) continue;
         const ref: LeftToSpendItem['ref'] = ev.type === 'bill' || ev.type === 'debt' || ev.type === 'loan' ? (ev.id ? { kind: ev.type, id: ev.id } : undefined) : ev.type === 'income' ? { kind: 'income' } : ev.type === 'saving' ? { kind: 'savings' } : { kind: 'transactions' };
         push({ group: LABEL[ev.type], name: ev.label, sub: `${KIND[ev.type]} · ${ev.type === 'income' ? '' : 'due '}${shortDay(d)}`, amount: eventDelta(ev), date: d, ref });
       }

@@ -17,7 +17,7 @@ import { useTheme } from '../ThemeContext';
 import { useToPayAddRequest, takePendingAdd, switchToPayAdd } from '../fabActions';
 import KindSwitch from '../components/KindSwitch';
 import FormSwapFade from '../components/FormSwapFade';
-import { SheetBar, BigAmount, FormGroup, InputRow, AmountRow, PickerRow, Footnote, Choices, AccountChoices, accountName, useOpenRow, repeatLabel, REPEAT_CHOICES, scheduleLabel, nextDateFor, nextDateText, ScheduleChoices, InlineField, InlineAmount, OwnChoiceField } from '../components/SimpleForm';
+import { SheetBar, BigAmount, FormGroup, InputRow, AmountRow, PickerRow, SwitchRow, Footnote, Choices, AccountChoices, accountName, useOpenRow, repeatLabel, REPEAT_CHOICES, scheduleLabel, nextDateFor, nextDateText, ScheduleChoices, InlineField, InlineAmount, OwnChoiceField } from '../components/SimpleForm';
 import { paymentMethodColor } from '../components/CardFace';
 import PayRow from '../components/PayRow';
 import { pesoShort, PaySectionHeader } from '../components/PayListParts';
@@ -28,7 +28,7 @@ import PriorityPick from '../components/PriorityPick';
 import { Priority, priorityRank } from '../priority';
 import { getOverdueItems } from '../overdue';
 import { useNavigation } from '@react-navigation/native';
-import { currentCycle, latestOpenCycle, withEditedCurrentCycle, isCyclePaid, paidCycles } from '../billPayments';
+import { currentCycle, latestOpenCycle, withEditedCurrentCycle, settled, isCyclePaid, paidCycles } from '../billPayments';
 import { debtSections, debtDue, debtAmount as debtAmountOf } from '../debtSections';
 import { debtOwed, debtShownAmount, paymentToPlace, placePayment } from '../billPayments';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
@@ -174,6 +174,9 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
     clearFieldError();
   }, [amountInput, creditorInput, onetimeDateInput, dayInput, monthInput, recurTypeInput, interestRateInput, modalOpen, clearFieldError]);
 
+  // B-150: off = missed ones never add up, only the latest is owed.
+  const [addsUpInput, setAddsUpInput] = useState(true);
+
   // Version 3 (M4): paid, then the due date moved: ask which payment it was.
   const [placeAsk, setPlaceAsk] = useState<PlacePaymentAsk>(null);
 
@@ -208,6 +211,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
     setMonthInput('');
     setDueNowInput('');
     setDueNowOriginal('');
+    setAddsUpInput(true);
     setErrorMsg('');
   }
 
@@ -234,6 +238,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
     );
     setNotesInput(debt.notes || '');
     setPriorityInput(debt.priority || '');
+    setAddsUpInput(!debt.oneAtATime);
     const cur = latestOpenCycle(debt);
     setPaymentMethodInput(cur?.paymentMethod);
     setFeesPortionInput(cur && cur.feesPortion !== undefined && cur.feesPortion !== '' ? cur.feesPortion : '');
@@ -364,7 +369,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
           d.recurringType !== recurTypeInput ||
           JSON.stringify(d.dueDate || {}) !== JSON.stringify(dueDate) ||
           (dueNowInput !== dueNowOriginal && !!curC && !isCyclePaid(curC) && !!dueNowISO && curC.dueDate !== dueNowISO);
-        const cycles = withEditedCurrentCycle(d.cycles, { amountDue: parsedAmount, paymentMethod: paymentMethodInput, feesPortion: parsedFeesPortion }, dueNowISO, scheduleChanged);
+        const cycles = withEditedCurrentCycle(scheduleChanged ? settled(d).cycles : d.cycles, { amountDue: parsedAmount, paymentMethod: paymentMethodInput, feesPortion: parsedFeesPortion }, dueNowISO, scheduleChanged);
         // B-139: a finished debt stays finished unless it is given a new schedule.
         const { finished, ...open } = d;
         const stays = !!finished && !scheduleChanged;
@@ -376,6 +381,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
           interestRate: parsedInterest,
           priority: priorityInput,
           minPayment: parsedMinPayment,
+          oneAtATime: !addsUpInput || undefined,
           recurringType: recurTypeInput,
           ...customFields,
           dueDate,
@@ -407,6 +413,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
         interestRate: parsedInterest,
         priority: priorityInput,
         minPayment: parsedMinPayment,
+        ...(addsUpInput ? {} : { oneAtATime: true }),
         createdAt: Date.now(),
       };
       updated.debts = [...updated.debts, newDebt];
@@ -688,6 +695,15 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
           </FormGroup>
 
           <FormGroup>
+            {/* B-150: only something that repeats can be missed. */}
+            {recurTypeInput !== 'onetime' && (
+              <View>
+                <SwitchRow testID="missed-add-up" label="Missed ones add up" value={addsUpInput} onChange={setAddsUpInput} />
+                <Text style={{ fontSize: 13, lineHeight: 18, color: colors.inkDim, paddingHorizontal: 16, paddingBottom: 12 }}>
+                  {addsUpInput ? 'Every one you miss is owed until you pay it.' : 'Only the latest one is owed, however many you miss.'}
+                </Text>
+              </View>
+            )}
             <Guided {...fieldErrors.props('more')} onShow={() => { if (openRow !== 'more') toggleRow('more'); }}>
             <PickerRow mark="optional" label="More details" value={[priorityInput ? 'Priority' : '', interestRateInput ? 'Interest' : '', feesPortionInput !== '' ? 'Fees' : '', notesInput ? 'Note' : ''].filter(Boolean).join(', ') || 'Priority, interest, note'} open={openRow === 'more'} invalid={fieldErrors.field === 'more'} onToggle={() => toggleRow('more')}>
               <PriorityPick value={priorityInput} onChange={setPriorityInput} />

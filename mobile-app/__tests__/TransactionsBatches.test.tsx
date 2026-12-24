@@ -47,6 +47,13 @@ test('a long history: newest days show at once, every day shows a moment later',
   expect(screen.getByText('Entry 59')).toBeTruthy();
   // Older days are not built yet in the first moment...
   expect(screen.queryByText('Entry 149')).toBeNull();
+  // B-151 (Cath's phone, 2026-12-24: Transactions held Home and To-Pay up for 0.4 to 0.6 s):
+  // the next ones come a few at a time, not 50 in one go.
+  await act(async () => {
+    jest.advanceTimersByTime(150);
+  });
+  expect(screen.getByText('Entry 80')).toBeTruthy();
+  expect(screen.queryByText('Entry 95')).toBeNull();
   // ...and all arrive shortly after.
   for (let i = 0; i < 10; i++) {
     await act(async () => {
