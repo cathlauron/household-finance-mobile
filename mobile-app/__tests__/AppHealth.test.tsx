@@ -60,3 +60,30 @@ test('errors are noted and kept on the phone', async () => {
   await act(async () => { await new Promise((r) => setTimeout(r, 3200)); });
   expect(await AsyncStorage.getItem('health:rows')).toContain('TypeError');
 });
+
+// 2026-12-24: "Home froze" didn't say when or why. A freeze now says if the app had just been
+// opened and what ran meanwhile, in fixed words only.
+test('a freeze says when it was and what the app was doing', async () => {
+  const { timed, drew, forgetSteps, whatRan } = require('../src/health/steps');
+  forgetSteps();
+  noteScreen('Home');
+  await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
+  await act(async () => {
+    timed('locking data', () => busy(500));
+    drew('Home');
+    busy(150);
+    await new Promise((r) => setTimeout(r, 300));
+  });
+  const row = currentHealth().rows.find((r) => r.kind === 'freeze' && r.screen === 'Home');
+  expect(row?.detail).toMatch(/^(just opened|in use): mostly locking data, drew Home$/);
+
+  // Quick pieces of work don't count, and neither does anything outside the freeze.
+  forgetSteps();
+  timed('quick', () => 1);
+  const now = Date.now();
+  expect(whatRan(now - 500, now, now - 60_000, 0)).toBe('in use: nothing known');
+  expect(whatRan(now - 500, now, now - 60_000, now - 2000)).toBe('came back: nothing known');
+  expect(whatRan(now - 500, now, now - 3000, 0)).toBe('just opened: nothing known');
+  expect(timed('x', () => 7)).toBe(7);
+  expect(() => timed('x', () => { throw new Error('boom'); })).toThrow('boom');
+});

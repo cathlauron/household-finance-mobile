@@ -585,3 +585,8 @@ category names come with the next build.
 1. Close the app fully and open it five times. Home moves freely right away.
 2. Swipe from Home to Transactions: rows are there at once. Scroll down fast: older days keep coming.
 3. Calendar, List view: tap dates. The circle moves at once.
+
+## 45. Quicker opening, part 3 (2026-12-24). Needs the next update.
+1. Close the app fully and open it five times on Cath's phone, then put it away and come back five times.
+2. Add a bill on one phone: it shows on the other after opening it.
+3. Ask Claude "what problems did the app report?": each freeze says when it was and what was running.

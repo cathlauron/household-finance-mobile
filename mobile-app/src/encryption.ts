@@ -1,3 +1,4 @@
+import { timed } from './health/steps';
 import * as Crypto from 'expo-crypto';
 import { isV2Payload, openV2, sealV2 } from './envelopeV2';
 import CryptoJS from 'crypto-js';
@@ -42,13 +43,15 @@ export function deriveKey(password: string, salt: string): CryptoJS.lib.WordArra
 // for it where every reader runs 3.2 or newer (the household: every member's phone).
 export async function encryptJSON(key: CryptoJS.lib.WordArray, data: unknown, opts?: { v2?: boolean }): Promise<string> {
   const ivHex = await randomIVHex();
-  if (opts?.v2) return sealV2(key, JSON.stringify(data), ivHex);
-  return ivHex + ':' + lockText(JSON.stringify(data), key, ivHex);
+  return timed('locking data', () => (opts?.v2 ? sealV2(key, JSON.stringify(data), ivHex) : ivHex + ':' + lockText(JSON.stringify(data), key, ivHex)));
 }
 
 // Reverses encryptJSON. Throws if the key is wrong (e.g. incorrect password) — callers
 // should catch this and show "incorrect password" rather than let the app crash.
 export function decryptJSON<T>(key: CryptoJS.lib.WordArray, payload: string): T {
+  return timed('unlocking data', () => unlockJSON<T>(key, payload));
+}
+function unlockJSON<T>(key: CryptoJS.lib.WordArray, payload: string): T {
   // K5 (3.2): the newer, tamper-checked kind is read too (see envelopeV2.ts). 3.2 only
   // READS it; writing it waits until every phone in use reads it.
   if (isV2Payload(payload)) return JSON.parse(openV2(key, payload));

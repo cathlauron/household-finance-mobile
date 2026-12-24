@@ -9,10 +9,10 @@ import CryptoJS from 'crypto-js';
 
 const mockPersonalKey = CryptoJS.enc.Hex.parse('11'.repeat(32));
 const mockHouseholdKey = CryptoJS.enc.Hex.parse('22'.repeat(32));
-function mockLock(key: any, data: any) {
+function mockLock(key: any, data: any, start = '33') {
   const C = require('crypto-js');
-  const iv = C.enc.Hex.parse('33'.repeat(16));
-  return '33'.repeat(16) + ':' + C.AES.encrypt(JSON.stringify(data), key, { iv }).toString();
+  const iv = C.enc.Hex.parse(start.repeat(16));
+  return start.repeat(16) + ':' + C.AES.encrypt(JSON.stringify(data), key, { iv }).toString();
 }
 
 const mockProxy = () => new Proxy({}, { get: (_t, k) => (k === '__esModule' ? true : () => ({})) });
@@ -78,16 +78,18 @@ jest.mock('../src/household', () => ({
 }));
 
 const bill = (id: string, name: string) => ({ id, name, recurringType: 'monthly', dueDate: { day: '15' }, cycles: [] });
-function household(bills: any[]) {
+function household(bills: any[], start?: string) {
   const { defaultModel } = require('../src/defaultModel');
   const m = defaultModel();
   m.bills = bills;
-  return mockLock(mockHouseholdKey, m);
+  return mockLock(mockHouseholdKey, m, start);
 }
 
+let mockShown: any;
 function Probe() {
   const { useData } = require('../src/DataContext');
   const { loadModel, model } = useData();
+  mockShown = model;
   useEffect(() => {
     loadModel('cath', mockPersonalKey).catch(() => {});
   }, []);
@@ -120,4 +122,37 @@ test("H-96: coming back to the front shows the partner's newest changes, even if
     await new Promise((r) => setTimeout(r, 50));
   });
   expect(screen.getByText('Meralco,Water')).toBeTruthy();
+});
+
+// B-137 (Cath's phone, 2026-12-24: Home freezes just after opening): each time the household was
+// read again, a whole new copy of the same data redrew every screen, the hidden ones too.
+test('reading the household again with nothing new keeps the same copy, so no screen redraws', async () => {
+  const listeners: ((s: string) => void)[] = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation(((_e: string, fn: (s: string) => void) => {
+    listeners.push(fn);
+    return { remove: () => {} };
+  }) as any);
+  const back = async () => act(async () => {
+    listeners.forEach((fn) => fn('background'));
+    listeners.forEach((fn) => fn('active'));
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  mockOnline.text = household([bill('b1', 'Meralco'), bill('b2', 'Water')]);
+  const { DataProvider } = require('../src/DataContext');
+  render(<DataProvider><Probe /></DataProvider>);
+  await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+  const before = mockShown;
+  expect(before.bills.length).toBe(2);
+
+  // Saved again by the other phone, with the same contents (locked again, so another text).
+  mockOnline.text = household([bill('b1', 'Meralco'), bill('b2', 'Water')], '55');
+  await back();
+  expect(mockShown).toBe(before);
+
+  // One new bill: it shows, and the others stay the copies they were.
+  mockOnline.text = household([bill('b0', 'Rent'), bill('b1', 'Meralco'), bill('b2', 'Water')], '66');
+  await back();
+  expect(mockShown.bills.map((b: any) => b.name)).toEqual(['Rent', 'Meralco', 'Water']);
+  expect(mockShown.bills[1]).toBe(before.bills[0]);
+  expect(mockShown.bills[2]).toBe(before.bills[1]);
 });

@@ -1,3 +1,4 @@
+import { drew } from '../health/steps';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { recoveryRequestRoute } from '../bellRoute';
 import { useToday } from '../useToday';
@@ -41,6 +42,7 @@ type Props = {
 };
 
 export default function HomeScreen({ username }: Props) {
+  drew('Home page');
   const { colors, isDark, setMode } = useTheme();
   const { model, saveModel, guest, guestInfo } = useData();
   // Redesign: savings pots set to "add every payday", and repeating transactions

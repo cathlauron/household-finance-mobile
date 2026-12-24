@@ -1,3 +1,4 @@
+import { drew } from '../health/steps';
 import { firstTimeOpen } from '../handledOpen';
 import { transfersForList, investmentMovesForList, TransferRow } from '../transfersList';
 import { animateNextLayout } from '../animateLayout';
@@ -218,6 +219,7 @@ export default function TransactionsScreen({
   // Something new was added (the quick form over Home then goes to Transactions).
   onAdded?: () => void;
 } = {}) {
+  drew(formOnly ? 'the + form' : 'Transactions');
   const { colors } = useTheme();
   const { model, saveModel, isLinked, username, getModel } = useData();
   const navigation = useNavigation();

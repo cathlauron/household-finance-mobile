@@ -1,3 +1,4 @@
+import { drew } from '../health/steps';
 import React, { useCallback, useState, useEffect } from 'react';
 import { View, StyleSheet, SafeAreaView } from 'react-native';
 import { useTheme } from '../ThemeContext';
@@ -33,6 +34,7 @@ interface ToPayScreenProps {
 }
 
 function ToPayScreen({ initialOpenBillId }: ToPayScreenProps) {
+  drew('To-Pay');
   const { colors } = useTheme();
   const [activeSubTab, setActiveSubTab] = useStickyState<SubTab>('toPay.sub', 'bills');
   const [swipeOpenRequest, setSwipeOpenRequest] = useState<OpenBillRequest | null>(null);

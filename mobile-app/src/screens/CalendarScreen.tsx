@@ -1,3 +1,4 @@
+import { drew } from '../health/steps';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { buildPages, monthCells, todayIndex, YEARS_EACH_SIDE, type Page } from '../calendarPages';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
@@ -524,6 +525,7 @@ const YEAR_HEAD = 72; // title + line
 const YEAR_NOTE_H = 44; // the note above the first year
 
 export default function CalendarScreen() {
+  drew('Calendar');
   const { colors } = useTheme();
   const { model, getModel } = useData();
   const navigation = useNavigation<any>();

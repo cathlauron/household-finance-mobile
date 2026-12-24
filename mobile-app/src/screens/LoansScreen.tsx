@@ -1,3 +1,4 @@
+import { drew } from '../health/steps';
 import { firstTimeOpen } from '../handledOpen';
 import { dateText, todayISO } from '../dateUtils';
 import { redUnlessZero, toneUnlessZero } from '../moneyColor';
@@ -108,6 +109,7 @@ type LoansScreenProps = {
 };
 
 function LoansScreen({ openLoanId, openLoanNonce, onOpenHandled, formOnly, onFormClosed, addCarry, onAdded }: LoansScreenProps = {}) {
+  drew('Loans');
   // H-09 (2026-10-22): redraw when the date changes, so Overdue and due dates are
   // right the morning after the app was left open.
   useToday();

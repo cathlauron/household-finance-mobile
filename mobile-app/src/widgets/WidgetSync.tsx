@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useData } from '../DataContext';
+import { timed } from '../health/steps';
 import { useHideAmounts } from '../hideAmounts';
 import { widgetsAvailable } from './available';
 import { makeWidgetSnapshot } from './widgetData';
@@ -16,13 +17,13 @@ export default function WidgetSync() {
     if (!widgetsAvailable()) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      const snap = model ? makeWidgetSnapshot(model, { hidden }) : null;
+      const snap = model ? timed('widgets', () => makeWidgetSnapshot(model, { hidden })) : null;
       saveWidgetSnapshot(snap)
         .then(() => {
           const { requestWidgetUpdate } = require('react-native-android-widget');
           const { WIDGET_NAMES, widgetFor } = require('./FFWidgets');
           for (const name of WIDGET_NAMES) {
-            requestWidgetUpdate({ widgetName: name, renderWidget: () => widgetFor(name, snap), widgetNotFound: () => {} }).catch?.(() => {});
+            requestWidgetUpdate({ widgetName: name, renderWidget: () => timed('drawing widgets', () => widgetFor(name, snap)), widgetNotFound: () => {} }).catch?.(() => {});
           }
         })
         .catch(() => {});
