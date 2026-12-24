@@ -123,7 +123,7 @@ function overdueNow(
   today: string
 ): OverdueItem[] {
   return [
-    // B-142: a cancelled subscription is only late for what was due before it was cancelled.
+    // B-142: a cancelled subscription is never late.
     ...scanCycles((model.bills || []).map((b) => owedView(b as unknown as Bill)), 'bill', today),
     ...scanCycles(model.debts, 'debt', today),
     ...scanLoans(model.loans, today),

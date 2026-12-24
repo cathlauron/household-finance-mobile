@@ -21,32 +21,31 @@ export function isCancelled(bill: Bill): boolean {
 }
 
 // ---- What is still owed (B-142) ----
-// A cancelled subscription stops on the day it was cancelled: nothing due from then on
-// counts. A month that was already past due before that day is still owed.
-function stoppedRound(bill: Bill, c: BillCycle): boolean {
-  return !isCyclePaid(c) && !(!!bill.cancelledOn && !!c.dueDate && c.dueDate < bill.cancelledOn);
-}
-export function stillOwes(bill: Bill): boolean {
-  return !isCancelled(bill) || (bill.cycles || []).some((c) => !stoppedRound(bill, c) && num(c.amountDue) > num(c.amountPaid));
-}
+// Cath, 2026-12-24: "cancelled should no longer count as money i owed since it is already
+// cancelled. it should show as cancelled where i could renew anytime if i want to". So nothing
+// unpaid on a cancelled subscription is owed, whenever it was due. Its payments stay.
+//
 // The bill as "what is due" sees it. Only for reading what is due: never save this copy.
 export function owedView(bill: Bill): Bill {
   if (!isCancelled(bill)) return bill;
-  return { ...bill, recurringType: 'onetime', dueDate: {}, cycles: (bill.cycles || []).filter((c) => !stoppedRound(bill, c)) };
+  return { ...bill, recurringType: 'onetime', dueDate: {}, cycles: (bill.cycles || []).filter(isCyclePaid) };
 }
 
-// Restart: active again from the next renewal. The months it was stopped are never owed.
+// Renew: active again from the next renewal. Unpaid months from before are never owed again.
+// Renewed on the day it was cancelled (a mistake), everything is as it was.
 export function restartSubscription(bill: Bill, today: string = todayISO()): Bill {
   const active: Bill = { ...bill, subscriptionStatus: 'active', cancelledOn: undefined };
+  if (bill.cancelledOn === today) return active;
   const cycles = bill.cycles || [];
-  const stopped = cycles.filter((c) => stoppedRound(bill, c));
-  if (stopped.some((c) => c.dueDate >= today)) return { ...active, cycles: cycles.filter((c) => !stopped.includes(c) || c.dueDate >= today) };
-  const kept = cycles.filter((c) => !stopped.includes(c));
+  const kept = cycles
+    .filter((c) => isCyclePaid(c) || num(c.amountPaid) > 0 || c.dueDate >= today)
+    // A month paid in part keeps what was paid; the rest is no longer owed.
+    .map((c) => (!isCyclePaid(c) && num(c.amountPaid) > 0 ? { ...c, amountDue: num(c.amountPaid), dueBefore: c.dueBefore ?? num(c.amountDue) } : c));
+  if (kept.some((c) => !isCyclePaid(c))) return { ...active, cycles: kept };
   const next = nextOpenDueAfter({ ...active, cycles: kept }, shiftDay(today, -1));
   if (!next) return active;
-  const from = stopped[stopped.length - 1] ?? cycles[cycles.length - 1];
-  const round: BillCycle = { id: stopped.length ? from.id : makeId('cycle'), dueDate: next, amountDue: from ? priceOf(from) : '', amountPaid: '', paidDate: '', notes: '', paymentMethod: from?.paymentMethod };
-  return { ...active, cycles: [...kept, round] };
+  const from = byNewest(bill)[0];
+  return { ...active, cycles: [...kept, { id: makeId('cycle'), dueDate: next, amountDue: from ? priceOf(from) : '', amountPaid: '', paidDate: '', notes: '', paymentMethod: from?.paymentMethod }] };
 }
 
 // ---- The price (B-143) ----

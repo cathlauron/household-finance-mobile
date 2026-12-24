@@ -23,7 +23,7 @@ import GradientFill from '../components/GradientFill';
 // What you spend a month and a year, then:
 //  - Needs a look: the price went up, or you set a "cancel by" date.
 //  - Active: everything else that's running.
-//  - Cancelled: what you've stopped, and how much that saves; Restart brings one back.
+//  - Cancelled: what you've stopped, and how much that saves; Renew brings one back.
 // Tap a subscription to open its page. "Cancel by" asks for the day before it renews.
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -95,7 +95,7 @@ export default function SubscriptionsScreen() {
   }
 
   const Row = ({ b, i, kind }: { b: Bill; i: number; kind: 'look' | 'active' | 'cancelled' }) => {
-    // What is waiting: past due (also on a cancelled one, from before it was cancelled), or the next renewal.
+    // What is waiting: past due, or the next renewal.
     const cur = currentCycle(owedView(b));
     const late = cur && !isCyclePaid(cur) && cur.dueDate && cur.dueDate < todayISO() ? cur.dueDate : null;
     const next = nextRenewal(b);
@@ -104,9 +104,7 @@ export default function SubscriptionsScreen() {
     const saves = monthlyCost(b);
     const sub =
       kind === 'cancelled'
-        ? late
-          ? `Still to pay from ${short(late)}`
-          : saves > 0
+        ? saves > 0
           ? `Saves ${formatPeso(saves).replace('.00', '')} a month${b.cancelledOn ? ` since ${MONTHS[new Date(b.cancelledOn + 'T00:00:00').getMonth()]}` : ''}`
           : `Stopped${b.cancelledOn ? ` ${short(b.cancelledOn)}` : ''}`
         : kind === 'look'
@@ -139,7 +137,7 @@ export default function SubscriptionsScreen() {
             accessibilityRole="button"
           >
             <GradientFill match={[styles.pill, { backgroundColor: colors.accentTint }]} />
-            <Text style={[styles.pillText, { color: colors.gold }]}>Restart</Text>
+            <Text style={[styles.pillText, { color: colors.gold }]}>Renew</Text>
           </TouchableOpacity>
         ) : (
           <View style={{ alignItems: 'flex-end' }}>

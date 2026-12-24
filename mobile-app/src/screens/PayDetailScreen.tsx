@@ -29,7 +29,7 @@ import { useData } from '../DataContext';
 import { formatPeso, loanOutstandingBalance } from '../balanceProjection';
 import { getNextDueDate, recurringTypeLabel } from '../recurrence';
 import { currentCycle, paidCycles, lastPayment, markPaid, undoLastPayment, isCyclePaid, minimumDue, paysOffDebt, finishDebt, reopenDebt } from '../billPayments';
-import { isCancelled, owedView } from '../subscriptions';
+import { isCancelled, owedView, restartSubscription } from '../subscriptions';
 import { accountLabel } from '../transactionActions';
 import { getOverdueItems } from '../overdue';
 import { makeId } from '../utils';
@@ -197,7 +197,7 @@ export default function PayDetailScreen() {
   const name = kind === 'bill' ? (rec as Bill).name || 'Untitled bill' : (rec as Debt).creditorOrPerson || 'Debt';
   // Cath, 2026-10-27 (canvas P2): a regular payment (not a bill) is sent, not paid.
   const regular = kind === 'bill' && !!(rec as Bill).regular;
-  // B-142: a cancelled subscription only asks for what was due before it was cancelled.
+  // B-142: a cancelled subscription asks for nothing; Renew brings it back.
   const stopped = kind === 'bill' && isCancelled(rec as Bill);
   const cur = currentCycle(stopped ? owedView(rec as Bill) : rec);
   const curPaid = cur ? isCyclePaid(cur) : true;
@@ -311,6 +311,19 @@ export default function PayDetailScreen() {
             accessibilityRole="button"
           >
             <Text style={[styles.primaryText, { color: colors.gold }]}>Mark as fully paid off</Text>
+          </TouchableOpacity>
+        )}
+        {stopped && (
+          <TouchableOpacity
+            testID="subscription-renew"
+            style={[styles.primary, { backgroundColor: colors.navy1 }]}
+            onPress={() => {
+              const latest = getModel() ?? model;
+              if (latest) save({ ...latest, bills: latest.bills.map((b) => (b.id === id ? restartSubscription(b) : b)) }, 'Renewed');
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.primaryText, { color: colors.gold }]}>Renew</Text>
           </TouchableOpacity>
         )}
         {finished && (

@@ -37,7 +37,7 @@ import Button from '../components/Button';
 import { getOverdueItems } from '../overdue';
 import { currentCycle, latestOpenCycle, withEditedCurrentCycle, isCyclePaid, wasPaidThisMonth, paidCycles } from '../billPayments';
 import { paymentToPlace, placePayment } from '../billPayments';
-import { isCancelled, monthlyCost, owedView, stillOwes } from '../subscriptions';
+import { isCancelled, monthlyCost } from '../subscriptions';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
 import PayRow from '../components/PayRow';
 import CustomScheduleFields, { customFreqLabel, parseCustom } from '../components/CustomScheduleFields';
@@ -548,9 +548,9 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
     if (cur?.dueDate && !isCyclePaid(cur)) return new Date(cur.dueDate + 'T00:00:00');
     return cur && isCyclePaid(cur) ? null : getNextDueDate(b.recurringType, b.dueDate);
   };
-  // B-142: a cancelled subscription is only here for a month it still owes. It stays on the
-  // Subscriptions page (its row is above), with its history.
-  const bills = model.bills.filter(stillOwes).map(owedView).sort((a, b) => {
+  // B-142: a cancelled subscription owes nothing, so it isn't listed here. It is on the
+  // Subscriptions page (its row is above) under Cancelled, with its history and Renew.
+  const bills = model.bills.filter((b) => !isCancelled(b)).sort((a, b) => {
     const da = billDue(a);
     const db = billDue(b);
     if (!da && !db) return 0;
@@ -652,7 +652,6 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
                 const due = billDue(bill);
                 const days = daysUntil(due);
                 const isOverdue = overdueIds.has(bill.id);
-                const cancelled = bill.isSubscription && bill.subscriptionStatus === 'cancelled';
                 return (
                   <SwipeableRow
                     key={bill.id}
@@ -667,7 +666,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
                       addedBy={bill.addedBy}
                       icon={bill.regular ? 'heart-outline' : bill.isSubscription ? 'repeat' : 'flash-outline'}
                       title={bill.name || (bill.regular ? 'Untitled payment' : 'Untitled bill')}
-                      sub={`${!due ? 'Add a date anytime' : `${isOverdue ? 'Was due' : bill.regular ? 'Send' : 'Due'} ${fmtDue(due)}`}${bill.isSubscription ? (cancelled ? ' · Cancelled' : ' · Subscription') : ''}`}
+                      sub={`${!due ? 'Add a date anytime' : `${isOverdue ? 'Was due' : bill.regular ? 'Send' : 'Due'} ${fmtDue(due)}`}${bill.isSubscription ? ' · Subscription' : ''}`}
                       amount={formatPeso(billAmount(bill))}
                       amountColor={isOverdue ? colors.negative : colors.ink}
                       badge={isOverdue ? { text: 'Overdue', tone: 'overdue' } : days <= 7 ? { text: days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, tone: 'soon' } : undefined}

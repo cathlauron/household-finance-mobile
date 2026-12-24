@@ -34,10 +34,11 @@ test('B-142: a cancelled one never turns overdue when its next date passes', () 
   assert.deepEqual(getOverdueItems(m), []);
   assert.deepEqual(getOverdueItems(model(off([round('2026-12-05')], { cancelledOn: undefined }))), []);
 });
-test('B-142: a month already past due when it was cancelled is still owed', () => {
+// Cath, 2026-12-24: "cancelled should no longer count as money i owed since it is already cancelled."
+test('B-142: nothing on a cancelled one is owed, also a month already past due', () => {
   const m = model(off([round('2026-12-05'), round('2027-01-05')]));
-  assert.deepEqual(getOverdueItems(m).map((o) => [o.dueDate, o.amountOwed]), [['2026-12-05', 549]]);
-  assert.equal(leftToSpendAmount(m, new Date(), new Date(2027, 0, 20)).lines.reduce((s, l) => s + l.amount, 0), -549);
+  assert.deepEqual(getOverdueItems(m), []);
+  assert.equal(leftToSpendAmount(m, new Date(), new Date(2027, 0, 20)).lines.length, 0);
 });
 test('B-142: an active one, or a plain bill with an old status, still counts', () => {
   for (const b of [sub([round('2027-01-05')]), off([round('2027-01-05')], { isSubscription: false })]) assert.deepEqual(billsOn(model(b), 2027, 0), [[5, 549]]);
@@ -54,8 +55,15 @@ test('B-142: Restart is due on the next date, not for the months it was stopped'
   assert.deepEqual(getOverdueItems(model(b)), []);
   const same = [paid('2026-12-05'), round('2027-01-05')];
   assert.deepEqual(S.restartSubscription(off(same), TODAY).cycles, same);
-  const owed = S.restartSubscription(off([round('2026-08-05'), round('2026-09-05')], { cancelledOn: '2026-08-20' }), TODAY);
-  assert.deepEqual(owed.cycles.map((c) => c.dueDate), ['2026-08-05', '2027-01-05']);
+  const late = S.restartSubscription(off([round('2026-08-05'), round('2026-09-05')], { cancelledOn: '2026-08-20' }), TODAY);
+  assert.deepEqual(late.cycles.map((c) => c.dueDate), ['2027-01-05']);
+  // Money already paid on a month is never lost, and the rest of that month isn't owed.
+  const part = S.restartSubscription(off([round('2026-08-05', 549, { amountPaid: 200, paidDate: '2026-08-05' })], { cancelledOn: '2026-08-20' }), TODAY);
+  assert.deepEqual(part.cycles.map((c) => [c.dueDate, c.amountDue, c.amountPaid]), [['2026-08-05', 200, 200], ['2027-01-05', 549, '']]);
+  assert.deepEqual(getOverdueItems(model(part)), []);
+  // Cancelled by mistake and renewed the same day: everything is as it was.
+  const cycles = [round('2026-12-05'), round('2027-01-05')];
+  assert.deepEqual(S.restartSubscription(off(cycles), TODAY).cycles, cycles);
 });
 
 // ---- B-143: the monthly cost ----

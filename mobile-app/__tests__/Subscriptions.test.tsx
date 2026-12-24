@@ -87,18 +87,23 @@ test('B-142: a cancelled subscription leaves the To-Pay list and its page asks f
   expect(text(page)).not.toContain(`in 6 days`);
 });
 
-test('B-142: what was past due before it was cancelled can still be paid', async () => {
+// Cath, 2026-12-24: "it should show as cancelled where i could renew anytime if i want to".
+test('B-142: a month past due is not owed after cancelling, and its page can renew it', async () => {
   const late = () => gone([round(inDays(-20), 299), round(SOON, 299)]);
   const s = await draw('Bills', [late()]);
-  expect(s.queryByTestId('bill-row-g')).toBeTruthy();
+  expect(s.queryByTestId('bill-row-g')).toBeNull();
+  expect(text(s)).toContain('Still to pay this month₱0.00');
   const page = await draw('Pay', [late()], { kind: 'bill', id: 'g' });
-  expect(page.queryByTestId('pay-detail-mark-paid')).toBeTruthy();
-  expect(text(await draw('Subs', [late()]))).toContain(`Still to pay from ${short(inDays(-20))}`);
+  expect(page.queryByTestId('pay-detail-mark-paid')).toBeNull();
+  await act(async () => { fireEvent.press(page.getByTestId('subscription-renew')); });
+  expect(mockSaved.bills[0].subscriptionStatus).toBe('active');
+  expect(mockSaved.bills[0].cycles.map((c: any) => c.dueDate)).toEqual([SOON]);
+  expect((await draw('Pay', [monthly()], { kind: 'bill', id: 'm' })).queryByTestId('subscription-renew')).toBeNull();
 });
 
-test('B-142: Restart is due next time, not for the months it was stopped', async () => {
+test('B-142: Renew is due next time, not for the months it was stopped', async () => {
   const s = await draw('Subs', [bill('g', 'Spotify', SOON, [round(inDays(-40), 299)], { subscriptionStatus: 'cancelled', cancelledOn: inDays(-60) })]);
-  await act(async () => { fireEvent.press(s.getByText('Restart')); });
+  await act(async () => { fireEvent.press(s.getByText('Renew')); });
   expect(mockSaved.bills[0].subscriptionStatus).toBe('active');
   expect(mockSaved.bills[0].cycles.map((c: any) => c.dueDate)).toEqual([SOON]);
 });
