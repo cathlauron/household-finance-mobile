@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import CryptoJS from 'crypto-js';
 import { hmacHex, lockText, setNativeCipher, unlockText } from '../src/cipherCore.ts';
 import { openV2, sealV2 } from '../src/envelopeV2.ts';
@@ -90,7 +91,7 @@ test('a wrong key or changed data is refused, as before', () => {
 });
 
 test('nothing in the app locks or unlocks in JavaScript directly', () => {
-  const src = new URL('../src/', import.meta.url).pathname;
+  const src = fileURLToPath(new URL('../src/', import.meta.url));
   const direct = readdirSync(src, { recursive: true })
     .filter((f) => /\.tsx?$/.test(f) && f !== 'cipherCore.ts')
     .filter((f) => /CryptoJS\.AES\./.test(readFileSync(path.join(src, f), 'utf8')));
@@ -102,7 +103,7 @@ test('nothing in the app locks or unlocks in JavaScript directly', () => {
 // The phone's real code (Aes.java), run here on this computer's Java.
 const hasJava = spawnSync('javac', ['-version']).status === 0;
 test("the phone's real code gives the JavaScript result", { skip: !hasJava && 'no Java on this computer' }, () => {
-  const src = new URL('../modules/ff-crypto/android/src/main/java/expo/modules/ffcrypto/Aes.java', import.meta.url).pathname;
+  const src = fileURLToPath(new URL('../modules/ff-crypto/android/src/main/java/expo/modules/ffcrypto/Aes.java', import.meta.url));
   const dir = mkdtempSync(path.join(tmpdir(), 'aes-'));
   writeFileSync(path.join(dir, 'Run.java'), `package expo.modules.ffcrypto;
 import java.nio.charset.StandardCharsets; import java.nio.file.*; import java.util.Base64;
