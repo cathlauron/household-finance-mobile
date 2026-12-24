@@ -66,7 +66,8 @@ test('debt paid below the minimum carries the shortfall to the next amount due',
   const next = currentCycle(d);
   assert.equal(next.dueDate, '2026-11-20');
   assert.equal(next.carriedIn, 500); // 400 short of the minimum + 100 late fee
-  assert.equal(next.amountDue, 5500);
+  // B-154 (Cath, 2026-12-24: "Show what's left"; it used to ask for 5,500): 5,000 less the 600 paid, plus the fee.
+  assert.equal(next.amountDue, 4500);
 });
 test('one-time debt paid in part keeps the rest owed on the same date', () => {
   const debt = { id: 'd2', name: 'Ate Fely', recurringType: 'onetime', dueDate: { date: '2026-10-30' }, cycles: [{ id: 'c1', dueDate: '2026-10-30', amountDue: 2000, amountPaid: '', paidDate: '', notes: '' }] };

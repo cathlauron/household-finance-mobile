@@ -19,6 +19,7 @@ import { walkFixtureOn } from './walkFixture';
 import { showSaved } from './components/SavedToast';
 import { ensureUsernameClaim } from './usernameClaim';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
+import { leaveTurn, takeTurn } from './quietTurns';
 import React, { createContext, startTransition, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import * as Network from 'expo-network';
 import { Alert, AppState, InteractionManager } from 'react-native';
@@ -172,7 +173,7 @@ type DataContextValue = {
   endGuest: () => void;
 };
 
-const DataContext = createContext<DataContextValue | undefined>(undefined);
+export const DataContext = createContext<DataContextValue | undefined>(undefined);
 
 // Firestore's setDoc() does not reject or time out on its own when the
 // device is offline - it just stays pending forever, which is what was
@@ -1965,12 +1966,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
 export function QuietWhenHidden({ active, children }: { active: boolean; children: ReactNode }) {
   const live = useContext(DataContext);
   const [shown, setShown] = useState(live);
+  const page = useRef({}).current;
+  // B-153: hidden pages catch up one at a time, after the page showing.
   useEffect(() => {
+    if (active) leaveTurn(page);
     if (shown === live) return;
     if (active) setShown(live);
-    else startTransition(() => setShown(live));
+    else takeTurn(page, () => startTransition(() => setShown(live)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, active]);
+  useEffect(() => () => leaveTurn(page), [page]);
   return <DataContext.Provider value={active ? live : shown}>{children}</DataContext.Provider>;
 }
 

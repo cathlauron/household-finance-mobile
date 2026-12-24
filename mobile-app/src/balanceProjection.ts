@@ -25,7 +25,7 @@
 
 import type { HouseholdModel, Bill, Debt, Loan, IncomeSource, PaymentMethod, BalanceAccountEntry } from './types';
 import { accountEffect as investmentAccountEffect } from './investments';
-import { isCyclePaid, isNotOwed, lastPaidDueDate, latestOpenCycle, withMissed } from './billPayments';
+import { isCyclePaid, isNotOwed, lastPaidDueDate, latestOpenCycle, leftOnDay, withMissed } from './billPayments';
 import { isCancelled, owedView } from './subscriptions';
 import { customOccurrencesInMonth, stripTime } from './recurrence';
 import { computeNextPayDate } from './income';
@@ -485,7 +485,7 @@ function dueOnDay(record: Bill | Debt, iso: string): { amount: number; full: num
   const open = latestOpenCycle(record);
   if (!open || isCyclePaid(open)) return { amount: 0, full: 0 };
   if (record.recurringType === 'onetime' || !open.dueDate) return ask(outstandingBalance(record), toNumber(open.carriedIn));
-  return ask(toNumber(open.amountDue) - toNumber(open.carriedIn), 0);
+  return ask(leftOnDay(record, iso) ?? toNumber(open.amountDue) - toNumber(open.carriedIn), 0); // B-154
 }
 
 export function computeMonthEvents(
@@ -533,7 +533,9 @@ function computeMonthEventsNow(
   model.debts.forEach((debt) => {
     // Cath, 2026-11-24: its minimum when it has one (dueOnDay), the full amount beside it.
     dueDaysInMonth(debt, year, monthIndex).forEach((day) => {
-      const { amount, full } = dueOnDay(debt, toISO(new Date(year, monthIndex, day)));
+      const iso = toISO(new Date(year, monthIndex, day));
+      const { amount, full } = dueOnDay(debt, iso);
+      if (amount <= 0 && leftOnDay(debt, iso) === 0) return; // B-154: paid off by then
       push(day, { type: 'debt', label: debt.creditorOrPerson || 'Debt', amount, id: debt.id, ...(amount < full ? { full } : {}) });
     });
   });
