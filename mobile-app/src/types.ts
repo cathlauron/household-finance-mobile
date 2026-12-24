@@ -212,6 +212,11 @@ export type BillCycle = {
   paidBy?: string;
 };
 
+// B-149 (Cath, 2026-12-24, mockup missed-months A): missed months marked "Not owed", by due date
+// (YYYY-MM-DD), so two phones marking different months both count. `cycle`: the saved round it
+// was, for Put back (without one, the month was only worked out from the schedule).
+export type NotOwed = Record<string, { amount: number; on: string; cycle?: BillCycle }>;
+
 export type Bill = {
   id: string;
   name: string;
@@ -226,6 +231,7 @@ export type Bill = {
   customFreq?: string;
   customStartDate?: string;
   customOccurrenceCount?: number | '';
+  notOwed?: NotOwed;
   // B.14: opt-in flag distinguishing a subscription (Netflix) from a plain
   // recurring bill (Rent). Only subscriptions get cancel-reminders.
   isSubscription?: boolean;
@@ -267,6 +273,7 @@ export type Debt = {
   customFreq?: string;
   customStartDate?: string;
   customOccurrenceCount?: number | '';
+  notOwed?: NotOwed;
   // Version 2.2 (W1/W2 everywhere): who added it, who last changed it and when (whoStamp.ts).
   // B-139: fully paid off on this date. It stops repeating; how it repeated and the unpaid
   // months taken away are kept here, so it can be brought back.

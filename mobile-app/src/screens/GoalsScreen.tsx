@@ -4,6 +4,7 @@ import { notSaved, notDeleted, alertNotDeleted } from '../messages';
 import { showLeafTick } from '../components/LeafTick';
 import { useNavigation } from '@react-navigation/native';
 import Svg, { Circle } from 'react-native-svg';
+import { debtShownAmount } from '../billPayments';
 import { formatPeso, outstandingBalance, loanOutstandingBalance } from '../balanceProjection';
 import { potSaved } from '../savingsPots';
 import { todayISO, dateText } from '../dateUtils';
@@ -50,7 +51,8 @@ function linkedProgress(g: YearlyGoal, model: HouseholdModel): Linked {
   }
   const rec = l.kind === 'debt' ? (model.debts || []).find((d) => d.id === l.id) : (model.loans || []).find((x) => x.id === l.id);
   if (!rec) return null;
-  const left = Math.max(0, l.kind === 'debt' ? outstandingBalance(rec as any) : loanOutstandingBalance(rec as any));
+  const left = Math.max(0, l.kind === 'debt' ? Math.max(outstandingBalance(rec as any), debtShownAmount(rec as any).full) : // B-149: missed months too
+      loanOutstandingBalance(rec as any));
   const total = target > 0 ? target : left;
   return { current: Math.max(0, total - left), target: total, left, label: '' };
 }

@@ -25,14 +25,14 @@ import { useTheme } from '../ThemeContext';
 import { useData } from '../DataContext';
 import { formatPeso, loanOutstandingBalance } from '../balanceProjection';
 import { recurringTypeLabel } from '../recurrence';
-import { currentCycle, paidCycles, lastPayment, undoLastPayment, isCyclePaid, minimumDue, reopenDebt } from '../billPayments';
+import { currentCycle, paidCycles, lastPayment, undoLastPayment, isCyclePaid, minimumDue, reopenDebt, openRounds, debtOwed, markNotOwed, putBackOwed } from '../billPayments';
 import { cancelledSince, isCancelled, restartSubscription, unpaidSince } from '../subscriptions';
 import { accountLabel } from '../transactionActions';
 import { getOverdueItems } from '../overdue';
 import { drew } from '../health/steps';
 import { todayISO, dateText } from '../dateUtils';
 import type { ThemeColors } from '../theme';
-import type { Bill, Debt, Loan, HouseholdModel, LoanPayment } from '../types';
+import type { Bill, BillCycle, Debt, Loan, HouseholdModel, LoanPayment } from '../types';
 
 // Redesign: the Bill, Debt and Loan pages from the Finance Flow mockups (BillDetail,
 // LoanDetail). Tapping one in To-Pay or Home opens this full page.
@@ -51,6 +51,15 @@ function num(v: unknown): number {
 function niceDate(iso: string): string {
   const d = new Date(iso + 'T00:00:00');
   return isNaN(d.getTime()) ? iso : dateText(d, { weekday: true });
+}
+// "October", or "October 2025" for another year.
+function monthName(iso: string): string {
+  const d = new Date(iso + 'T00:00:00');
+  return d.toLocaleDateString('en-US', { month: 'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+}
+function monthEndISO(iso: string): string {
+  const [y, m] = iso.split('-').map(Number);
+  return `${iso.slice(0, 8)}${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
 }
 function shortDate(iso: string): string {
   const d = new Date(iso + 'T00:00:00');
@@ -190,9 +199,28 @@ export default function PayDetailScreen() {
   const carried = num(cur?.carriedIn);
   const dueISO = cur?.dueDate || '';
   const today = todayISO();
+  // B-149 (Cath, 2026-12-24, mockup missed-months A): every unpaid month up to the end of this
+  // one, shown as a list once a month was missed. Pay takes the oldest.
+  const rounds = stopped || finished || curPaid || rec.recurringType === 'onetime' ? [] : openRounds(rec, monthEndISO(today));
+  const askOf = (c: BillCycle) => Math.max(0, (kind === 'debt' ? minimumDue(rec, c) : num(c.amountDue)) - num(c.amountPaid));
+  const missed = rounds.some((c) => c.dueDate < today);
+  const several = missed && rounds.length > 1;
+  const owedAll = kind === 'debt' ? debtOwed(rec as Debt).amount : rounds.reduce((s, c) => s + askOf(c), 0);
+  const byMonth = rec.recurringType === 'monthly';
+  const roundName = (iso: string) => (byMonth ? monthName(iso) : shortDate(iso));
+  const changeRounds = (change: (r: Bill | Debt) => Bill | Debt, label: string) => {
+    const m = getModel() ?? model;
+    save(kind === 'bill' ? { ...m, bills: m.bills.map((b) => (b.id === id ? (change(b) as Bill) : b)) } : { ...m, debts: m.debts.map((d) => (d.id === id ? (change(d) as Debt) : d)) }, label);
+  };
+  const askNotOwed = (c: BillCycle) =>
+    Alert.alert(`${roundName(c.dueDate)} isn't owed?`, `${formatPeso(askOf(c))} comes off what you owe. You can put it back later.`, [
+      { text: 'Keep it', style: 'cancel' },
+      { text: 'Not owed', onPress: () => changeRounds((r) => markNotOwed(r, c.dueDate), 'Not owed') },
+    ]);
   const days = dueISO ? daysBetween(today, dueISO) : null;
   const overdue = !curPaid && days !== null && days < 0;
-  const history = paidCycles(rec);
+  // History: every payment, and the months marked Not owed, the newest first.
+  const past = [...paidCycles(rec).map((cycle) => ({ cycle, on: cycle.paidDate || cycle.dueDate })), ...Object.keys(rec.notOwed || {}).map((off) => ({ off, on: off }))].sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0));
   // Review 10-27: the payment Undo takes back is the one undoLastPayment picks (logged last; without a time, newest paid
   // date, the later one on a tie), so its fee and its date are taken from that same one.
   const lastPaid = lastPayment(rec);
@@ -231,7 +259,7 @@ export default function PayDetailScreen() {
           <Ionicons name={icon as any} size={26} color={colors.gold} />
         </View>
         <Text style={styles.name}>{name}</Text>
-        <Text style={[styles.amount, { color: overdue ? colors.negative : colors.ink }]}>{formatPeso(finished || stopped ? 0 : amount)}</Text>
+        <Text style={[styles.amount, { color: overdue ? colors.negative : colors.ink }]}>{formatPeso(finished || stopped ? 0 : several ? owedAll : amount)}</Text>
         {finished && (
           <Text style={[styles.badge, { color: colors.positive, backgroundColor: colors.okBg }]}>Fully paid off {shortDate(finished.on)}</Text>
         )}
@@ -239,7 +267,7 @@ export default function PayDetailScreen() {
           <Text style={[styles.badge, { color: colors.inkDim, backgroundColor: colors.navy4 }]}>{notPaidOn ? `Cancelled · not paid on ${shortDate(notPaidOn)}` : `Cancelled ${shortDate(cancelledSince(rec as Bill) ?? '')}`.trim()}</Text>
         )}
         {/* Version 2.1 (canvas S3): a bill paid in parts shows what's new and what was carried. */}
-        {kind === 'bill' && !curPaid && carried > 0 && (
+        {kind === 'bill' && !curPaid && carried > 0 && !several && (
           <View style={{ alignSelf: 'stretch', marginTop: 10, gap: 6 }}>
             <Text style={[styles.badge, { alignSelf: 'center', color: colors.orange, backgroundColor: colors.warnBg }]}>Paying in parts</Text>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -252,7 +280,8 @@ export default function PayDetailScreen() {
             </View>
           </View>
         )}
-        {kind === 'debt' && !curPaid && (minDue < amount || carried > 0) && (
+        {several && kind === 'debt' && owedAll < debtOwed(rec as Debt).full && <Text style={styles.nextDue}>of {formatPeso(debtOwed(rec as Debt).full)}</Text>}
+        {kind === 'debt' && !several && !curPaid && (minDue < amount || carried > 0) && (
           <Text style={styles.nextDue}>
             {minDue < amount ? `Minimum ${formatPeso(minDue)}` : ''}
             {minDue < amount && carried > 0 ? ' · ' : ''}
@@ -267,10 +296,11 @@ export default function PayDetailScreen() {
           </Text>
         ) : dueISO && !curPaid ? (
           <Text style={[styles.badge, overdue ? { color: colors.negative, backgroundColor: colors.errorBg } : { color: colors.orange, backgroundColor: colors.warnBg }]}>
-            {overdue ? `Overdue · was due ${shortDate(dueISO)}` : `Due ${niceDate(dueISO)}${days !== null ? ` · ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}` : ''}`}
+            {several ? `${rounds.length} unpaid ${byMonth ? 'months' : 'payments'}` : overdue ? `Overdue · was due ${shortDate(dueISO)}` : `Due ${niceDate(dueISO)}${days !== null ? ` · ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}` : ''}`}
           </Text>
         ) : null}
-        {paidToday && dueISO && !curPaid && <Text style={styles.nextDue}>Next due {niceDate(dueISO)}</Text>}
+        {paidToday && several && <Text style={[styles.badge, { color: colors.negative, backgroundColor: colors.errorBg }]}>{`${rounds.length} unpaid ${byMonth ? 'months' : 'payments'}`}</Text>}
+        {paidToday && dueISO && !curPaid && !several && <Text style={styles.nextDue}>Next due {niceDate(dueISO)}</Text>}
         {/* Catching up: when the next one is already past due, Pay stays next to Undo. */}
         {!curPaid && (!paidToday || overdue) && (
           <TouchableOpacity
@@ -280,9 +310,10 @@ export default function PayDetailScreen() {
             accessibilityRole="button"
           >
             <GradientFill color={colors.buttonFill} strength={0.18} />
-            <Text style={[styles.primaryText, { color: colors.onButton }]}>{regular ? 'Send' : 'Pay'}</Text>
+            <Text style={[styles.primaryText, { color: colors.onButton }]}>{regular ? 'Send' : 'Pay'}{several ? ` ${roundName(dueISO)} · ${formatPeso(askOf(rounds[0]))}` : ''}</Text>
           </TouchableOpacity>
         )}
+        {several && <Text style={styles.nextDue}>The oldest one is {regular ? 'sent' : 'paid'} first.</Text>}
         {canFinish && (
           <TouchableOpacity
             testID="debt-finish"
@@ -337,6 +368,32 @@ export default function PayDetailScreen() {
 
       <PayNowSheet kind={kind} id={id} visible={payOpen} onClose={() => setPayOpen(false)} />
 
+      {missed && (
+        <>
+          <Text style={styles.header}>{byMonth ? 'Unpaid months' : 'Unpaid'}</Text>
+          <View style={styles.group} testID="unpaid-rounds">
+            <GradientFill match={styles.group} />
+            {rounds.map((c, i) => {
+              const past = c.dueDate < today;
+              return (
+                <View key={c.id} style={[styles.histRow, i > 0 && styles.line]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.histTitle}>{roundName(c.dueDate)}</Text>
+                    <Text style={[styles.meta, past && { color: colors.negative }]}>{past ? 'Was due' : 'Due'} {shortDate(c.dueDate)}</Text>
+                  </View>
+                  <Text style={[styles.histAmount, { color: colors.ink }]}>{formatPeso(askOf(c))}</Text>
+                  {past && num(c.amountPaid) <= 0 && (
+                    <TouchableOpacity testID={`not-owed-${c.dueDate}`} style={styles.rowAction} onPress={() => askNotOwed(c)} accessibilityRole="button" accessibilityLabel={`${roundName(c.dueDate)} is not owed`}>
+                      <Text style={[styles.rowActionText, { color: colors.inkDim }]}>Not owed</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        </>
+      )}
+
       <View style={[styles.group, { padding: 16, marginTop: 20 }]}>
         <GradientFill match={[styles.group, { padding: 16, marginTop: 20 }]} />
         <View style={styles.barsHead}>
@@ -372,12 +429,28 @@ export default function PayDetailScreen() {
         </>
       )}
 
-      {history.length > 0 && (
+      {past.length > 0 && (
         <>
           <Text style={styles.header}>History</Text>
           <View style={styles.group}>
             <GradientFill match={styles.group} />
-            {history.slice(0, 12).map((c, i) => {
+            {past.slice(0, 12).map((h, i) => {
+              if ('off' in h) {
+                return (
+                  <View key={`off-${h.off}`} style={[styles.histRow, i > 0 && styles.line]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.histTitle, { color: colors.inkDim }]}>{roundName(h.off)}</Text>
+                      <Text style={styles.meta}>Not owed · was due {shortDate(h.off)}</Text>
+                    </View>
+                    {rec.recurringType !== 'onetime' && !stopped && (
+                      <TouchableOpacity testID={`put-back-${h.off}`} style={styles.rowAction} onPress={() => changeRounds((r) => putBackOwed(r, h.off), 'Owed again')} accessibilityRole="button" accessibilityLabel={`Put back ${roundName(h.off)}`}>
+                        <Text style={[styles.rowActionText, { color: colors.gold }]}>Put back</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              }
+              const c = h.cycle;
               const late = c.dueDate && c.paidDate ? daysBetween(c.dueDate, c.paidDate) : 0;
               const d = new Date((c.dueDate || c.paidDate) + 'T00:00:00');
               return (
@@ -655,6 +728,8 @@ function makeStyles(colors: ThemeColors) {
     noteText: { fontSize: 16, lineHeight: 22, color: colors.ink, paddingHorizontal: 16, paddingVertical: 14 },
     header: { fontSize: 13, fontWeight: '600', color: colors.inkDim, textTransform: 'uppercase', letterSpacing: 0.3, marginTop: 24, marginBottom: 6, marginLeft: 16 },
     histRow: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 16, paddingVertical: 10 },
+    rowAction: { minHeight: 44, justifyContent: 'center', paddingLeft: 16 },
+    rowActionText: { fontSize: 15, fontWeight: '600' },
     histTitle: { fontSize: 17, color: colors.ink },
     histAmount: { fontSize: 17, fontWeight: '600' },
     footer: { fontSize: 13, color: colors.inkDim, marginTop: 8, marginHorizontal: 16 },

@@ -41,7 +41,7 @@ import CustomScheduleFields, { customFreqLabel, parseCustom } from '../component
 import { billAmount, billDue, billOwedUntil, billSections } from '../billSections';
 import { dueWords } from '../toPayList';
 import { payNow } from '../payNow';
-import { PaySectionHeader, SubscriptionsRow } from '../components/PayListParts';
+import { pesoShort, PaySectionHeader, SubscriptionsRow } from '../components/PayListParts';
 import { useNavigation } from '@react-navigation/native';
 import GradientFill from '../components/GradientFill';
 import Guided, { useFieldErrors } from '../components/Guided';
@@ -585,6 +585,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
                 const due = billDue(bill);
                 const days = daysUntil(due);
                 const isOverdue = overdueIds.has(bill.id);
+                const owed = dueIds.has(bill.id) ? billOwedUntil(bill, monthEndISO) : undefined; // B-149
                 // The section already says Past due; regular payments are all in one section.
                 const tag = !!bill.regular;
                 return (
@@ -605,6 +606,7 @@ function BillsScreen({ openBillId, openBillNonce, onOpenHandled, formOnly, onFor
                       title={bill.name || (bill.regular ? 'Untitled payment' : 'Untitled bill')}
                       sub={`${!due ? 'Add a date anytime' : dueWords(due, isOverdue, todayStart, bill.regular ? 'Send' : 'Due')}${bill.isSubscription ? ' · Subscription' : ''}`}
                       amount={formatPeso(billAmount(bill))}
+                      amountNote={owed && owed.months > 1 ? `${owed.months} unpaid, ${pesoShort(owed.amount)}` : undefined}
                       amountColor={isOverdue ? colors.negative : colors.ink}
                       badge={!tag ? undefined : isOverdue ? { text: 'Past due', tone: 'overdue' } : days <= 7 ? { text: days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`, tone: 'soon' } : undefined}
                       divider={rowIndex > 0}

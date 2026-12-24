@@ -25,7 +25,7 @@
 
 import type { HouseholdModel, Bill, Debt, Loan, IncomeSource, PaymentMethod, BalanceAccountEntry } from './types';
 import { accountEffect as investmentAccountEffect } from './investments';
-import { isCyclePaid, lastPaidDueDate, latestOpenCycle } from './billPayments';
+import { isCyclePaid, isNotOwed, lastPaidDueDate, latestOpenCycle, withMissed } from './billPayments';
 import { isCancelled, owedView } from './subscriptions';
 import { customOccurrencesInMonth, stripTime } from './recurrence';
 import { computeNextPayDate } from './income';
@@ -451,7 +451,7 @@ const monthEventsCache = new WeakMap<object, Map<string, Record<number, Calendar
 // (and, as before, nothing up to the newest paid due date shows).
 function dueDaysInMonth(record: Bill | Debt, year: number, monthIndex: number): number[] {
   const ym = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
-  const rounds = (record.cycles || []).filter((c) => typeof c.dueDate === 'string' && c.dueDate.startsWith(ym));
+  const rounds = (withMissed(record).cycles || []).filter((c) => typeof c.dueDate === 'string' && c.dueDate.startsWith(ym));
   if (rounds.length > 0) {
     const days = rounds
       .filter((c) => !isCyclePaid(c))
@@ -460,9 +460,10 @@ function dueDaysInMonth(record: Bill | Debt, year: number, monthIndex: number): 
     return Array.from(new Set(days)).sort((a, b) => a - b);
   }
   const paidUpTo = lastPaidDueDate(record);
-  return nextOccurrenceInMonth(record, year, monthIndex).filter(
-    (day) => !(paidUpTo && toISO(new Date(year, monthIndex, day)) <= paidUpTo)
-  );
+  return nextOccurrenceInMonth(record, year, monthIndex).filter((day) => {
+    const iso = toISO(new Date(year, monthIndex, day));
+    return !(paidUpTo && iso <= paidUpTo) && !isNotOwed(record, iso); // B-149
+  });
 }
 
 // B-145: what one due date asks for. A saved round asks for its own unpaid part; a later
@@ -472,7 +473,7 @@ function dueOnDay(record: Bill | Debt, iso: string): { amount: number; full: num
   const min = toNumber((record as Debt).minPayment);
   const cents = (v: number) => Math.round(Math.max(0, v) * 100) / 100;
   const ask = (owed: number, carried: number) => ({ full: cents(owed), amount: cents(min > 0 ? Math.min(owed, min + carried) : owed) });
-  const rounds = (record.cycles || []).filter((c) => c.dueDate === iso && !isCyclePaid(c));
+  const rounds = (withMissed(record).cycles || []).filter((c) => c.dueDate === iso && !isCyclePaid(c));
   if (rounds.length > 0) {
     const parts = rounds.map((c) => ask(toNumber(c.amountDue) - toNumber(c.amountPaid), toNumber(c.carriedIn)));
     return { amount: cents(parts.reduce((s, p) => s + p.amount, 0)), full: cents(parts.reduce((s, p) => s + p.full, 0)) };

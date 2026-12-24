@@ -225,6 +225,10 @@ until she picks.
   total. Bills, Debts and Loans show only their own. Pay is on every row. A new kind of thing to
   pay goes in src/toPayList.ts, and the one total must stay the other lists' totals added up.
   Every way of paying a bill, debt or loan uses PayNowSheet.
+- 2026-12-24: **Every missed month is owed** until it is paid or marked Not owed (mockup
+  missed-months A). Anything that reads what is due uses `withMissed` / `openRounds` / `debtOwed`
+  (billPayments.ts), never `cycles` alone, and never saves that copy. A debt with "Pay at least"
+  owes one minimum per missed month. A past due subscription is cancelled instead.
 - 2026-12-24: **A past due subscription is a cancelled one.** Not paid on its due date: cancelled by
   itself the day after (worked out, never saved). Only with the Subscription switch on; bills stay overdue.
 - 2026-12-24: **Paying a debt's full amount finishes it** (paysOffDebt). It keeps repeating only when less

@@ -4,6 +4,7 @@ import { isTrackedLoan, loanCoverage, loanScheduledDates } from './loanSchedule'
 import { nextEventDate, eventBudget } from './eventDates';
 import { tripItemsDue } from './tripDue';
 import { owedView } from './subscriptions';
+import { withMissed } from './billPayments';
 
 // H-52 (Cath, 2026-10-29): Left to Spend takes off EVERYTHING due before the next payday:
 // "bills, debts, loans, plans, as long as the date falls before the next pay date". Her
@@ -101,7 +102,7 @@ export function leftToSpendItems(model: HouseholdModel, today: Date, target: Dat
   // Past due bill and debt rounds.
   for (const [kind, list] of [['bill', model.bills || []], ['debt', model.debts || []]] as const) {
     for (const saved of list as any[]) {
-      const rec = kind === 'bill' ? owedView(saved) : saved; // B-142
+      const rec = withMissed(kind === 'bill' ? owedView(saved) : saved, todayISO); // B-142, B-149
       for (const c of rec.cycles || []) {
         if (!c.dueDate || c.dueDate >= todayISO) continue;
         const unpaid = num(c.amountDue) - num(c.amountPaid);

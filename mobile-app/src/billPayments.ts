@@ -26,7 +26,7 @@ export function isCyclePaid(c: BillCycle): boolean {
 // already has some money on it, or has no amount, keeps the older rule (latestOpenCycle).
 export function currentCycle(record: CycleRecord): BillCycle | undefined {
   let oldest: BillCycle | undefined;
-  for (const c of record.cycles || []) {
+  for (const c of withoutNotOwed(record).cycles || []) {
     if (!c.dueDate || num(c.amountDue) <= 0 || num(c.amountPaid) > 0) continue;
     if (!oldest || c.dueDate < oldest.dueDate) oldest = c;
   }
@@ -36,7 +36,7 @@ export function currentCycle(record: CycleRecord): BillCycle | undefined {
 // The last unpaid cycle, or the newest cycle if all are paid: the one the edit forms change
 // (withEditedCurrentCycle) and reminders are about.
 export function latestOpenCycle(record: CycleRecord): BillCycle | undefined {
-  const cycles = record.cycles || [];
+  const cycles = withoutNotOwed(record).cycles || [];
   for (let i = cycles.length - 1; i >= 0; i--) if (!isCyclePaid(cycles[i])) return cycles[i];
   return cycles[cycles.length - 1];
 }
@@ -98,16 +98,160 @@ export function minimumDue(record: CycleRecord, cur: BillCycle | undefined): num
   return Math.min(due, min + num(cur.carriedIn));
 }
 
+// ---- Missed months (B-149) ----
+// Cath, 2026-12-24: "Yes, count every missed month". A round is only saved when the one before
+// it is paid, so the months missed after an unpaid one were never owed. They are worked out from
+// the schedule each time and never saved by looking, so two phones always agree.
+
+const cents = (v: number) => Math.round(v * 100) / 100;
+
+// A round's id comes from its due date, so the same month made on two phones is one round. A
+// round moved to another day keeps its id, so one already taken gets a number behind it.
+function roundId(record: CycleRecord, dueISO: string): string {
+  const id = `cycle-${record.id}-${dueISO}`;
+  const taken = new Set((record.cycles || []).map((c) => c.id));
+  let n = 1;
+  while (taken.has(n === 1 ? id : `${id}-${n}`)) n++;
+  return n === 1 ? id : `${id}-${n}`;
+}
+
+// Marked Not owed. A monthly one is matched by its month, as its due day may have been moved since.
+export function isNotOwed(record: CycleRecord, dueISO: string): boolean {
+  const marks = record.notOwed;
+  if (!marks) return false;
+  return !!marks[dueISO] || (record.recurringType === 'monthly' && Object.keys(marks).some((d) => d.slice(0, 7) === dueISO.slice(0, 7)));
+}
+
+// The round after the one due on `afterISO`: not paid, not marked Not owed, and for a monthly one
+// never in the same month (its due day may have been moved since).
+function followingDue(record: CycleRecord, afterISO: string): string | null {
+  let next = nextOpenDueAfter(record, afterISO);
+  while (next && record.recurringType === 'monthly' && next.slice(0, 7) === afterISO.slice(0, 7)) next = nextOpenDueAfter(record, next);
+  return next;
+}
+
+// The record with every round its schedule has asked for since the newest saved one: the missed
+// ones, then the one coming next. Only for reading what is owed: never save this copy.
+// A past due subscription is cancelled instead (B-147), so it has none.
+const missedCache = new WeakMap<object, { today: string; view: CycleRecord }>();
+export function withMissed<T extends CycleRecord>(record: T, today: string = todayISO()): T {
+  const hit = missedCache.get(record);
+  if (hit && hit.today === today) return hit.view as T;
+  const view = missedNow(withoutNotOwed(record), today);
+  missedCache.set(record, { today, view });
+  return view;
+}
+
+function missedNow<T extends CycleRecord>(record: T, today: string): T {
+  if (record.recurringType === 'onetime' || (record as Bill).isSubscription) return record;
+  let newest: BillCycle | undefined;
+  for (const c of record.cycles || []) if (c.dueDate && (!newest || c.dueDate > newest.dueDate)) newest = c;
+  if (!newest || newest.dueDate >= today || isCyclePaid(newest)) return record;
+  const usual = cents(num(newest.amountDue) - num(newest.carriedIn));
+  if (usual <= 0) return record;
+  // A debt with "Pay at least" owes its minimum each month, until that adds up to all of it.
+  const min = num((record as Debt).minPayment);
+  let left = min > 0 && min < usual ? cents(usual - min) : Infinity;
+  const added: BillCycle[] = [];
+  let due = followingDue(record, newest.dueDate);
+  for (let guard = 0; due && left > 0 && guard < 400; guard++) {
+    added.push(newRound(record, due, left < min ? left : usual, newest));
+    left = cents(left - min);
+    if (due >= today) break;
+    due = followingDue(record, due);
+  }
+  return added.length ? { ...record, cycles: [...record.cycles, ...added] } : record;
+}
+
+function newRound(record: CycleRecord, dueDate: string, amountDue: number, like: BillCycle): BillCycle {
+  return {
+    id: roundId(record, dueDate),
+    dueDate,
+    amountDue,
+    amountPaid: '',
+    paidDate: '',
+    notes: '',
+    ...(like.paymentMethod ? { paymentMethod: like.paymentMethod } : {}),
+    ...(like.feesPortion !== undefined ? { feesPortion: like.feesPortion } : {}),
+  };
+}
+
+// Every unpaid round due up to a day, the oldest first (missed ones included).
+export function openRounds(record: CycleRecord, untilISO: string, today: string = todayISO()): BillCycle[] {
+  return (withMissed(record, today).cycles || [])
+    .filter((c) => !!c.dueDate && c.dueDate <= untilISO && num(c.amountDue) - num(c.amountPaid) > 0)
+    .sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
+}
+
+// The record without the saved rounds that are marked Not owed. If none is left waiting, the next
+// one takes its place, the way paying does. (Read everywhere, as two phones marking different
+// months can leave a marked round saved.)
+const notOwedCache = new WeakMap<object, CycleRecord>();
+function withoutNotOwed<T extends CycleRecord>(record: T): T {
+  if (!record.notOwed) return record;
+  const hit = notOwedCache.get(record);
+  if (hit) return hit as T;
+  const off = (record.cycles || []).filter((c) => !isCyclePaid(c) && num(c.amountPaid) <= 0 && !!record.notOwed![c.dueDate]);
+  const last = off.sort((a, b) => (a.dueDate < b.dueDate ? 1 : -1))[0];
+  let out = record;
+  if (last) {
+    out = { ...record, cycles: record.cycles.filter((c) => !off.includes(c)) };
+    const due = out.cycles.some((c) => !isCyclePaid(c) && num(c.amountDue) > 0) ? null : followingDue(out, last.dueDate);
+    if (due) out = { ...out, cycles: [...out.cycles, newRound(out, due, cents(num(last.amountDue) - num(last.carriedIn)), last)] };
+  }
+  notOwedCache.set(record, out);
+  return out;
+}
+
+// "Not owed" on one missed month.
+export function markNotOwed<T extends CycleRecord>(record: T, dueISO: string, today: string = todayISO()): T {
+  const round = dueISO < today ? openRounds(record, dueISO, today).find((c) => c.dueDate === dueISO && num(c.amountPaid) <= 0) : undefined;
+  if (!round) return record;
+  const saved = record.cycles.includes(round);
+  return withoutNotOwed({
+    ...record,
+    notOwed: { ...record.notOwed, [dueISO]: { amount: num(round.amountDue), on: today, ...(saved ? { cycle: round } : {}) } },
+  });
+}
+
+// "Put back": the month is owed again.
+export function putBackOwed<T extends CycleRecord>(record: T, dueISO: string): T {
+  const was = record.notOwed?.[dueISO];
+  if (!was) return record;
+  const { [dueISO]: _was, ...notOwed } = record.notOwed!;
+  const cycles = [...(record.cycles || [])];
+  if (!cycles.some((c) => c.dueDate === dueISO)) {
+    const like = latestOpenCycle(record);
+    const back = was.cycle ?? newRound(record, dueISO, was.amount, like ?? ({} as BillCycle));
+    // In date order: the edit form and Undo look at the last one.
+    const at = cycles.findIndex((c) => c.dueDate > dueISO);
+    cycles.splice(at < 0 ? cycles.length : at, 0, back);
+  }
+  return { ...record, notOwed, cycles };
+}
+
 // Cath, 2026-11-24 (mockup three-updates, part 3): a debt with "Pay at least" shows that
 // minimum on its due date (and Left to Spend counts it), with the full amount still to pay
 // beside it. Without a minimum, or when what is left is less, it is the full amount.
-export function debtShownAmount(debt: Debt): { amount: number; full: number; isMinimum: boolean } {
-  const full = Math.round((debt.cycles || []).reduce((s, c) => s + Math.max(0, num(c.amountDue) - num(c.amountPaid)), 0) * 100) / 100;
+// B-149: `amount` is every unpaid month up to the end of this one, `now` what Pay asks for (the
+// oldest). A missed month adds its minimum, never the whole debt again.
+export function debtShownAmount(debt: Debt, on: Date = new Date()): { amount: number; full: number; isMinimum: boolean } {
+  const { amount, full, isMinimum } = debtOwed(debt, on);
+  return { amount, full, isMinimum };
+}
+export function debtOwed(debt: Debt, on: Date = new Date()): { amount: number; full: number; isMinimum: boolean; now: number; months: number } {
+  const unpaid = (c: BillCycle) => Math.max(0, num(c.amountDue) - num(c.amountPaid));
+  const total = (list: BillCycle[], of: (c: BillCycle) => number) => cents(list.reduce((s, c) => s + of(c), 0));
+  const saved = total(debt.cycles || [], unpaid);
   const cur = currentCycle(debt);
+  if (!cur || isCyclePaid(cur)) return { amount: saved, full: saved, isMinimum: false, now: saved, months: 1 };
+  const open = openRounds(debt, toISO(new Date(on.getFullYear(), on.getMonth() + 1, 0)), toISO(on));
+  const rounds = open.length ? open : [cur];
   const min = num(debt.minPayment);
-  if (min <= 0 || !cur || isCyclePaid(cur)) return { amount: full, full, isMinimum: false };
-  const amount = Math.min(full, Math.round((min + num(cur.carriedIn)) * 100) / 100);
-  return { amount, full, isMinimum: amount < full };
+  const ask = (c: BillCycle) => (min > 0 ? Math.min(unpaid(c), cents(min + num(c.carriedIn))) : unpaid(c));
+  const full = min > 0 ? saved : total(rounds, unpaid);
+  const amount = Math.min(full, total(rounds, ask));
+  return { amount, full, isMinimum: min > 0 && amount < full, now: ask(cur), months: rounds.length };
 }
 
 // Marks the current cycle paid today, and queues the next one if it repeats.
@@ -118,7 +262,7 @@ export function debtShownAmount(debt: Debt): { amount: number; full: number; isM
 //    due on the same date, so the debt shrinks by what was paid.
 // Without `amount` it is paid in full (bills, and debts paid in full).
 export function markPaid<T extends CycleRecord>(
-  record: T,
+  saved: T,
   pm?: PaymentMethod,
   date: string = todayISO(),
   amount?: number,
@@ -129,6 +273,7 @@ export function markPaid<T extends CycleRecord>(
   // Cath, 2026-10-27 (canvas R2): `receiptPhoto`: a receipt kept with this payment.
   opts: { recordedOnly?: boolean; feePaid?: number; feeTxnId?: string; receiptPhoto?: string; investEntryId?: string; finish?: boolean } = {}
 ): T {
+  const record = withoutNotOwed(saved);
   const cur = currentCycle(record);
   if (!cur || isCyclePaid(cur)) return record;
   const due = num(cur.amountDue);
@@ -176,7 +321,7 @@ export function markPaid<T extends CycleRecord>(
     paymentMethod: opts.recordedOnly ? cur.paymentMethod : paid.paymentMethod,
     ...(cur.feesPortion !== undefined ? { feesPortion: cur.feesPortion } : {}),
   };
-  const nextDue = nextOpenDueAfter({ ...record, cycles } as T, cur.dueDate || date);
+  const nextDue = followingDue({ ...record, cycles } as T, cur.dueDate || date);
   // B-138: a later month is already waiting, so none is added. What wasn't paid of this one
   // goes onto that month, and `keptNext` lets Undo take exactly that off again.
   const waiting = cycles
@@ -198,7 +343,7 @@ export function markPaid<T extends CycleRecord>(
   if (nextDue) {
     const normal = Math.max(0, due - num(cur.carriedIn));
     const carry = Math.max(0, minimumDue(record, cur) - paidAmt) + fee;
-    cycles.push({ ...base, dueDate: nextDue, amountDue: Math.round((normal + carry) * 100) / 100, ...(carry > 0 ? { carriedIn: carry } : {}) });
+    cycles.push({ ...base, id: roundId(record, nextDue), dueDate: nextDue, amountDue: Math.round((normal + carry) * 100) / 100, ...(carry > 0 ? { carriedIn: carry } : {}) });
   } else if (partial || fee > 0) {
     const left = Math.max(0, due - paidAmt) + fee;
     cycles.push({ ...base, dueDate: cur.dueDate || date, amountDue: Math.round(left * 100) / 100, ...(fee > 0 ? { carriedIn: fee } : {}) });
@@ -302,11 +447,11 @@ function dayBefore(iso: string): string {
   return toISO(d);
 }
 
-// The next due date after `afterISO` that has no paid cycle on it yet.
+// The next due date after `afterISO` that has no paid cycle on it yet, and isn't marked Not owed.
 export function nextOpenDueAfter(record: CycleRecord, afterISO: string): string | null {
   const paid = new Set((record.cycles || []).filter(isCyclePaid).map((c) => c.dueDate));
   let next = nextDueAfter(record, afterISO);
-  for (let guard = 0; next && paid.has(next) && guard < 400; guard++) next = nextDueAfter(record, next);
+  for (let guard = 0; next && (paid.has(next) || isNotOwed(record, next)) && guard < 400; guard++) next = nextDueAfter(record, next);
   return next;
 }
 

@@ -20,7 +20,7 @@ import FormSwapFade from '../components/FormSwapFade';
 import { SheetBar, BigAmount, FormGroup, InputRow, AmountRow, PickerRow, Footnote, Choices, AccountChoices, accountName, useOpenRow, repeatLabel, REPEAT_CHOICES, scheduleLabel, nextDateFor, nextDateText, ScheduleChoices, InlineField, InlineAmount, OwnChoiceField } from '../components/SimpleForm';
 import { paymentMethodColor } from '../components/CardFace';
 import PayRow from '../components/PayRow';
-import { PaySectionHeader } from '../components/PayListParts';
+import { pesoShort, PaySectionHeader } from '../components/PayListParts';
 import { dueWords } from '../toPayList';
 import { payNow } from '../payNow';
 import CustomScheduleFields, { customFreqLabel, parseCustom } from '../components/CustomScheduleFields';
@@ -30,7 +30,7 @@ import { getOverdueItems } from '../overdue';
 import { useNavigation } from '@react-navigation/native';
 import { currentCycle, latestOpenCycle, withEditedCurrentCycle, isCyclePaid, paidCycles } from '../billPayments';
 import { debtSections, debtDue, debtAmount as debtAmountOf } from '../debtSections';
-import { debtShownAmount, paymentToPlace, placePayment } from '../billPayments';
+import { debtOwed, debtShownAmount, paymentToPlace, placePayment } from '../billPayments';
 import PlacePaymentSheet, { type PlacePaymentAsk } from '../components/PlacePaymentSheet';
 import { useData } from '../DataContext';
 import { useFormDraft, DraftBanner } from '../useFormDraft';
@@ -562,7 +562,7 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
                 const due = debtDue(debt);
                 const isOverdue = overdueDebtIds.has(debt.id);
                 // Cath, 2026-11-24: a debt with "Pay at least" shows its minimum, of the full amount.
-                const shown = debtShownAmount(debt);
+                const shown = debtOwed(debt);
                 const dueText = due ? dueWords(due, isOverdue) : 'Pay when you can';
                 return (
                   <SwipeableRow
@@ -581,8 +581,8 @@ function DebtsScreen({ openDebtId, openDebtNonce, onOpenHandled, formOnly, onFor
                       title={debt.creditorOrPerson || 'Debt'}
                       sub={shown.isMinimum ? `${dueText} · pay at least` : dueText}
                       priority={debt.priority}
-                      amount={formatPeso(shown.isMinimum ? shown.amount : debtAmount(debt))}
-                      amountNote={shown.isMinimum ? `of ${formatPeso(shown.full)}` : undefined}
+                      amount={formatPeso(shown.isMinimum ? shown.now : debtAmount(debt))}
+                      amountNote={shown.months > 1 ? `${shown.months} unpaid, ${pesoShort(shown.amount)}` : shown.isMinimum ? `of ${formatPeso(shown.full)}` : undefined}
                       amountColor={isOverdue ? colors.negative : colors.ink}
                       divider={rowIndex > 0}
                       onPress={() => openDebt(debt)}

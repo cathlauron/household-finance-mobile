@@ -1,7 +1,7 @@
 import type { HouseholdModel, Loan } from './types';
 import { billAmount, billDue, billOwedUntil, billSections } from './billSections';
 import { debtAmount, debtDue, debtSections } from './debtSections';
-import { debtShownAmount } from './billPayments';
+import { debtOwed } from './billPayments';
 import { loanOutstandingBalance } from './balanceProjection';
 import { loanCoverage, loanNextDueDate, loanScheduledDates, isTrackedLoan } from './loanSchedule';
 import { getOverdueItems } from './overdue';
@@ -86,20 +86,19 @@ export function toPayList(model: HouseholdModel, today: Date = new Date()): ToPa
   const billsDue = new Set(bills.dueThisMonth.map((b) => b.id));
   for (const b of bills.sections.flatMap((s) => s.items)) {
     const dueNow = billsDue.has(b.id);
-    const owed = billOwedUntil(b, endISO);
+    const owed = billOwedUntil(b, endISO, isoOf(start));
     entries.push({
       key: `bill:${b.id}`, kind: 'bill', id: b.id, title: b.name || (b.regular ? 'Untitled payment' : 'Untitled bill'), kindLabel: b.regular ? 'Regular' : 'Bill', regular: !!b.regular,
       due: billDue(b), late: lateBills.has(b.id), amount: billAmount(b), months: dueNow ? owed.months : 1, owed: dueNow ? owed.amount : 0, priority: b.priority, addedBy: b.addedBy,
     });
   }
   for (const d of debtSections(model, start, lateDebts).sections.flatMap((s) => s.items)) {
-    const shown = debtShownAmount(d);
+    const shown = debtOwed(d, start);
     const due = debtDue(d);
     const late = lateDebts.has(d.id);
-    const months = shown.isMinimum ? 1 : Math.max(1, (d.cycles || []).filter((c) => num(c.amountDue) - num(c.amountPaid) > 0).length);
     entries.push({
       key: `debt:${d.id}`, kind: 'debt', id: d.id, title: d.creditorOrPerson || 'Debt', kindLabel: 'Debt',
-      due, late, amount: shown.isMinimum ? shown.amount : debtAmount(d), full: shown.isMinimum ? shown.full : undefined, months, owed: due && (late || due <= monthEnd) ? shown.amount : 0, priority: d.priority, addedBy: d.addedBy,
+      due, late, amount: shown.isMinimum ? shown.now : debtAmount(d), full: shown.isMinimum ? shown.full : undefined, months: shown.months, owed: due && (late || due <= monthEnd) ? shown.amount : 0, priority: d.priority, addedBy: d.addedBy,
     });
   }
   for (const l of model.loans || []) {

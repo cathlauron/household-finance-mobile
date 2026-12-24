@@ -613,3 +613,10 @@ category names come with the next build.
 4. Tap Bills, Debts and Loans, and swipe between them: the green button follows your finger.
 5. Tap + on All: New bill opens, with Bill, Debt and Loan at the top. After Add you are back on All and the new one lights up.
 6. Look around: a trip item with a due date opens its trip; money you lent is only under Loans.
+
+## 49. Missed months (2026-12-24). Needs the next update.
+1. To-Pay: something missed for more than one month says how many, like "3 unpaid, ₱6,900". Still to pay this month counts all of them.
+2. Open it: "Unpaid months" lists each one, and Pay takes the oldest first. Pay one: one fewer is left.
+3. Tap Not owed beside a missed month, then "Not owed": it leaves the list and the total, and shows in History.
+4. In History tap Put back: the month is owed again.
+5. Look around: Left to Spend, the bell and the Calendar agree with To-Pay. A subscription that is past due still says Cancelled.
