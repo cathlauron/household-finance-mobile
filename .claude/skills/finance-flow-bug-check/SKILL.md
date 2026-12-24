@@ -231,6 +231,8 @@ until she picks.
   owes one minimum per missed month. A past due subscription is cancelled instead.
 - 2026-12-24: **Unless "Missed ones add up" is off** (`oneAtATime`, Cath for Bahay Bebi: "Every 2 weeks, never
   adds up"): then only the latest one is ever owed, everywhere. Read rounds through billPayments.ts `withMissed`.
+- 2026-12-24: **A debt goes down as it is paid** (Cath: "Show what's left"): a repeating debt with "Pay at
+  least" asks for what's left the next month, until it is finished. Without it, bills and loans: unchanged.
 - 2026-12-24: **A past due subscription is a cancelled one.** Not paid on its due date: cancelled by
   itself the day after (worked out, never saved). Only with the Subscription switch on; bills stay overdue.
 - 2026-12-24: **Paying a debt's full amount finishes it** (paysOffDebt). It keeps repeating only when less

@@ -627,3 +627,10 @@ category names come with the next build.
 3. Pay it: the next one is two weeks later. Undo: the same one is owed again, only once.
 4. Something weekly or every 2 weeks shows on each of its dates in a month.
 5. Open Transactions, then go to To-Pay straight away, a few times: it opens without waiting.
+
+## 51. Debts that go down, and coming back to the app (2026-12-24). Needs the next update.
+1. Open a debt that repeats and has "Pay at least". Pay the minimum: the next month's full amount is lower by what you paid. Undo: it is back as it was.
+2. Pay all that is left: it moves to "Paid off" by itself.
+3. The Calendar shows its minimum each month, and stops once it would be paid off.
+4. Leave the app for a few minutes and come back, five times: Home moves right away.
+5. Change something on Home, then go to To-Pay and Transactions: both show the change.

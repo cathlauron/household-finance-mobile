@@ -202,9 +202,11 @@ export type BillCycle = {
   // On the NEXT cycle: how much of its amountDue is unpaid minimum plus any late fee
   // carried over from the cycle before.
   carriedIn?: number;
+  // B-154: amountDue is what is left of the whole debt (carriedIn is already in it).
+  balance?: boolean;
   // B-138: the next cycle was already waiting when this one was paid: its id, and how much was
   // added to it (Undo leaves that cycle in place and takes only this off).
-  keptNext?: { id: string; carry: number };
+  keptNext?: { id: string; carry: number; was?: number }; // `was`: its amount before (B-154)
   // A late fee the lender charged for this cycle's short or late payment (added to the
   // next amount due).
   lateFee?: number;
